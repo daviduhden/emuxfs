@@ -24,20 +24,20 @@
 
 #include "ds.h"
 
-MUXFS int
-muxfs_dsinit(void)
+EMUXFS int
+emuxfs_dsinit(void)
 {
 	return 0;
 }
 
-MUXFS int
-muxfs_dsfinal(void)
+EMUXFS int
+emuxfs_dsfinal(void)
 {
 	return 0;
 }
 
-MUXFS int
-muxfs_dspush(void **p_out, size_t s)
+EMUXFS int
+emuxfs_dspush(void **p_out, size_t s)
 {
 	void *p;
 
@@ -49,15 +49,15 @@ muxfs_dspush(void **p_out, size_t s)
 	return 0;
 }
 
-MUXFS int
-muxfs_dspop(void *p)
+EMUXFS int
+emuxfs_dspop(void *p)
 {
 	free(p);
 	return 0;
 }
 
-MUXFS int
-muxfs_dsgrow(void **p_inout, size_t s)
+EMUXFS int
+emuxfs_dsgrow(void **p_inout, size_t s)
 {
 	void *p;
 
