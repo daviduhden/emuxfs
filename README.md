@@ -28,7 +28,7 @@ Stability is described in terms of evidence rather than aspiration:
 
 * **Experimental**: builds, but no automated evidence of correct behaviour.
 * **Tested**: builds cleanly and passes the unit, integration and FUSE suites
-  in CI on a real OpenBSD VM (amd64 and arm64), with no known correctness
+  in CI on a real OpenBSD amd64 VM, with no known correctness
   defects.
 * **Hardened**: additionally, the sandboxed FUSE suites (the daemon runs
   under `pledge(2)`/`unveil(2)`), the parallel-load stress test, the
@@ -42,7 +42,7 @@ the fault-injection suite and a bounded parser fuzz run (libFuzzer where
 available, otherwise the standalone mutation driver).
 `.github/workflows/ci.yml` runs that sequence, plus installation, manual-page
 linting, linkage checks, a fallback-allocator rebuild and a final clean
-rebuild, on OpenBSD 8.0 amd64 and arm64.  A stability claim is never made from
+rebuild, on OpenBSD 8.0 amd64.  A stability claim is never made from
 static analysis alone.
 
 The workflow configuration defines intended validation, rather than proving a

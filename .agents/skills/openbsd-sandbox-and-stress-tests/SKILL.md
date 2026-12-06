@@ -138,12 +138,12 @@ ownership or timestamps.
 
 ## CI
 
-The real target is OpenBSD **8.0** on amd64 and arm64, through
-`vmactions/openbsd-vm@v1.4.9`.  Each job runs: build, `make check`, `make
+The CI guest is OpenBSD **8.0** on amd64, through
+`vmactions/openbsd-vm@v1.4.9`.  The job runs: build, `make check`, `make
 test` and `test_core`, integration (FUSE is a required CI prerequisite), parallel stress,
 fault build and crash suite, bounded fuzzing, install, `mandoc -T lint`,
 `ldd`, a fallback-allocator rebuild and unit test, and a final clean rebuild.
-The VM jobs call `scripts/ci-openbsd.pl`, which requires root and
+The VM job calls `scripts/ci-openbsd.pl`, which requires root and
 `/dev/fuse0` and fails when either is unavailable. Only disposable VM
 preparation may create device nodes. CI does not run `make stability`, the
 legacy suite or `yamllint`.
