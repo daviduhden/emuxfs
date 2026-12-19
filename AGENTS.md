@@ -157,6 +157,9 @@ minimal permissions.  `Dependabot` version updates cover only the
 build dependencies (`clang`, base `libfuse`, `zlib`) come from OpenBSD and
 must be reviewed manually.  Do not add artificial manifests or unsupported
 ecosystems to `dependabot.yml`.
+Dependency Review runs on pull requests affecting workflows or local actions.
+Keep this check read-only and use the dependency graph without checking out
+untrusted code. Review OpenBSD library changes separately.
 
 CodeQL uses GitHub's repository-configured default setup for `actions`,
 `c-cpp`, and `python`.  Do not add `.github/workflows/codeql.yml` while
