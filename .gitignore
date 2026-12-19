@@ -1,0 +1,12 @@
+# Build products
+/emuxfs
+/emuxfs-fault
+*.o
+*.fault.o
+/tests/unit/test_core
+/tests/unit/test_stdckdint
+/tests/fuzz/fuzz_conf
+/tests/fuzz/fuzz_conf_standalone
+
+# Local legacy-suite configuration (operator paths; see test.conf.dist)
+/test.conf
