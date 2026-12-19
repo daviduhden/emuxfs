@@ -16,7 +16,9 @@ Use this skill when a change affects:
 - `tests/integration/integration.pl`, `parallel.pl`, `crash.pl`, `test.pl`,
   `test.conf.dist` or the shell helpers;
 - `.github/workflows/ci.yml`, `.github/workflows/agent-knowledge-validation.yml`,
-  `Makefile` test targets or `.yamllint`;
+  `.github/workflows/static-analysis.yml`, `Makefile` test targets or `.yamllint`;
+- `.github/dependabot.yml`, `.github/ISSUE_TEMPLATE/`,
+  `.github/VULNERABILITY_REPORT.yml`, or `.gitignore`;
 - anything that runs, mounts or deletes test data.
 
 ## Sandbox policy
@@ -148,6 +150,30 @@ The VM job calls `scripts/ci-openbsd.pl`, which requires root and
 preparation may create device nodes. CI does not run `make stability`, the
 legacy suite or `yamllint`.
 
+`.github/workflows/static-analysis.yml` is a separate lightweight workflow on
+pull requests, pushes to `main`, and manual dispatch. It checks Perl syntax
+with `perl -cw`, runs ShellCheck on the shell helpers, runs
+`python3 tests/ci-perl-check.py`, and proves
+`tests/agent_knowledge_validator/test_validator.pl`. It is defensive lint/CI
+coverage, not a replacement for CodeQL or OpenBSD runtime validation.
+
+Security-facing repository configuration uses:
+- GitHub CodeQL default setup for `actions`, `c-cpp`, and `python`; do not add
+  a CodeQL workflow while default setup is active.
+- Dependabot version updates only for `github-actions`, grouping minor/patch
+  updates; C base-system dependencies have no supported package manifest.
+- Private Vulnerability Reporting and the custom
+  `.github/VULNERABILITY_REPORT.yml` form; issue-template config routes
+  security reports privately.
+- Secret Scanning and Push Protection with least-privilege GitHub Actions.
+- `.gitignore` for build products and local `test.conf`; no secrets belong in
+  the repository.
+
+Workflow and config edits require local `actionlint` and `yamllint` checks
+plus the script fixture tests. Remote settings such as rulesets, CodeQL
+default setup, secret scanning, and Dependabot alerts require administrative
+verification and must not be changed without authorization.
+
 Fuzz builds compile all core sources into private temporary objects with the
 selected instrumentation, never reuse normal `${CORE_OBJ}`. Probe compiler
 support before building project sources; a project compile or link failure
@@ -170,6 +196,10 @@ reporting a stability level.
   `/dev/fuse0` are unverified, not passing.
 - **Manual page:** `mandoc -T lint emuxfs.1` (CI fails only on ERROR or
   WARNING).
+- **Workflow/config static checks:** `actionlint`, `yamllint` with `.yamllint`,
+  Perl syntax checks, `shellcheck tests/fuzz-smoke.sh
+  tests/unit/stdckdint-compile-fail.sh`, and
+  `python3 tests/ci-perl-check.py` before relying on `static-analysis.yml`.
 
 ## Common problems
 
@@ -194,6 +224,12 @@ reporting a stability level.
 - Copying the old 7.9 CI claim.  The workflow is the source of truth.
 - Leaving a daemon or mount behind after a failed test.  Cleanup must unmount,
   terminate and reap, and re-prove the sandbox before `remove_tree`.
+- Adding a CodeQL workflow while repository default setup is enabled, or adding
+  Dependabot ecosystems that do not exist in the repository.
+- Treating ShellCheck/Perl syntax checks as security analyzers or remote
+  settings as verified without checking GitHub state.
+- Committing local `test.conf`, build artifacts, or credentials instead of
+  relying on `.gitignore` and secret scanning.
 
 
 ## Maintenance & Continuous Learning

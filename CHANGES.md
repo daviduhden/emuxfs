@@ -1,5 +1,22 @@
 # Change log
 
+## GitHub security integration (2026-12-19)
+
+* Expanded `SECURITY.md` with Private Vulnerability Reporting, supported
+  versions, scope, coordinated disclosure, GitHub Security Advisories, CVE
+  handling, dependency limitations, and secret-handling policy.  Added
+  matching pointers to `README.md` and `CONTRIBUTING.md`.
+* Added a custom private vulnerability report form and an issue-template
+  contact link so security reports use the private GitHub channel while
+  ordinary issues remain available.
+* Added Dependabot version updates for GitHub Actions, grouping minor and
+  patch updates and using the repository's `ci` commit prefix.  No package
+  manifests exist for any other supported ecosystem.
+* Added `.gitignore` entries for build products and the local `test.conf`.
+* Added a pull-request/push static-analysis workflow for Perl syntax,
+  ShellCheck, CI orchestration regression tests, and agent-knowledge contract
+  tests.  CodeQL remains on repository-configured default setup.
+
 ## Integrity and recovery audit (2026-10-24)
 
 A static audit of the write, read, recovery and test paths.  The on-disk

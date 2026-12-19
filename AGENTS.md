@@ -73,6 +73,10 @@ fix the documentation rather than copying the claim.
 | `format.c`, `scan.c`, `sync.c` | `format`, `audit`/`heal`, `sync` |
 | `state.c` | restore queue, eno allocator, logging, write-buffer state |
 | `scripts/ci-openbsd.pl` | shared OpenBSD VM validation; requires root and FUSE |
+| `.github/workflows/` | manual OpenBSD CI, manual agent-knowledge validation, automatic script static analysis |
+| `.github/dependabot.yml` | Dependabot version updates for SHA-pinned GitHub Actions |
+| `.github/ISSUE_TEMPLATE/`, `.github/VULNERABILITY_REPORT.yml` | public issue routing and private vulnerability report form |
+| `SECURITY.md` | vulnerability reporting, coordinated disclosure, threat model and sandbox policy |
 | `sandbox.c`, `sandbox.h` | the only `pledge(2)`/`unveil(2)` calls and promises |
 | `fault.c`, `fault.h` | compile-time-gated fault injection |
 | `ds.c`, `ds.h` | non-thread-safe dynamic stack used by walkers |
@@ -120,7 +124,10 @@ missing; local integration suites may still report an explicit skip.  The actual
 `.github/workflows/ci.yml`, not a prose summary.  The agent knowledge
 contract is a separate manual workflow at
 `.github/workflows/agent-knowledge-validation.yml`; the OpenBSD jobs do not
-run it.
+run it.  `.github/workflows/static-analysis.yml` runs on pull requests, pushes
+to `main`, and manual dispatch for Perl syntax, ShellCheck, the CI orchestration
+fixtures, and the validator contract tests; it does not replace OpenBSD/FUSE
+validation.
 
 ## Audit improvement workflow
 
@@ -136,6 +143,34 @@ transaction ordering. See [audit implementation record](docs/audit-improvements.
 Perl CI orchestration is checked without system changes using
 `python3 tests/ci-perl-check.py`; see [Perl audit](docs/perlcritic-report.md)
 for severity-pass evidence and justified remaining diagnostics.
+
+## GitHub security configuration
+
+Security reporting uses GitHub Private Vulnerability Reporting, documented in
+[`SECURITY.md`](SECURITY.md); keep `.github/ISSUE_TEMPLATE/config.yml` and
+`.github/VULNERABILITY_REPORT.yml` aligned with that policy.  Do not move
+vulnerability details into public issues, commits, or logs.
+
+GitHub Actions are pinned to full commit SHAs with version comments and use
+minimal permissions.  `Dependabot` version updates cover only the
+`github-actions` ecosystem because no package-manager manifest exists; the C
+build dependencies (`clang`, base `libfuse`, `zlib`) come from OpenBSD and
+must be reviewed manually.  Do not add artificial manifests or unsupported
+ecosystems to `dependabot.yml`.
+
+CodeQL uses GitHub's repository-configured default setup for `actions`,
+`c-cpp`, and `python`.  Do not add `.github/workflows/codeql.yml` while
+default setup is active; switch deliberately to advanced setup first.  Secret
+Scanning, Push Protection, Dependabot alerts/security updates, and Private
+Vulnerability Reporting are remote settings; local files can document or
+guide them but cannot enable them.  Branch protection and rulesets are also
+remote administrative settings and must not be changed without explicit
+authorization.
+
+When changing workflow or repository-security files, run `actionlint`,
+`yamllint` (repository `.yamllint`), Perl syntax checks, and the relevant
+fixture tests locally.  Do not claim remote security features are verified
+unless the GitHub API or UI state was actually checked.
 
 ## Safety and testing policy
 
