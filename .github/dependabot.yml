@@ -1,0 +1,21 @@
+---
+version: 2
+
+updates:
+  # The only externally versioned dependencies are actions used by workflows.
+  # C23 builds use OpenBSD base-system libfuse, zlib, and clang; no supported
+  # package-manifest ecosystem is present.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    groups:
+      github-actions-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
