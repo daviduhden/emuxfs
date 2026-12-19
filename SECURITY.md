@@ -1,9 +1,120 @@
-# Security model and sandbox policy
+# Security policy and security model
 
 emuxfs is storage software.  Its primary security goal is **silent
 corruption is worse than an explicit failure**: an operation must either
 succeed with verified data or fail loudly.  This is a correctness/integrity
 goal, not a confidentiality goal.
+
+## Reporting a vulnerability
+
+Do not report suspected security vulnerabilities in public issues, pull
+requests, discussions, commit comments, or CI logs.  Use GitHub Private
+Vulnerability Reporting, which is enabled for this repository:
+
+<https://github.com/daviduhden/emuxfs/security/advisories/new>
+
+The report and any discussion remain private between the reporter and the
+maintainer until a security advisory is published.  Use the form's structured
+fields to provide a summary, affected revision, environment, vulnerability
+details, reproduction steps, and impact.  Please also include:
+
+* the earliest affected commit or revision and any known fixed revision;
+* the exact OpenBSD release, architecture, clang version, and non-default
+  build options used;
+* the expected and observed behavior, including which checksum or sandbox
+  guarantee was violated;
+* whether you intend to disclose the issue publicly and any credit
+  preference.
+
+Use disposable test arrays or a disposable OpenBSD VM for every proof of
+concept.  Do not include live credentials, personal data, or production
+filesystem contents.  Redact paths and logs that identify real systems.
+
+There is no response-time guarantee, disclosure deadline, bounty, or
+compensation program.  The maintainer will coordinate a fix and disclosure
+with the reporter on a best-effort basis.
+
+## Supported versions
+
+The project does not currently publish tagged releases or maintain release
+branches.  The `main` branch is the supported development line and receives
+security fixes.  There is no promise of backports to older revisions.  When
+versioned releases are introduced, this section must list the versions and
+branches that receive security updates.
+
+## Scope
+
+In scope are the emuxfs source code, build files, OpenBSD pledge/unveil
+sandbox policy, and repository automation scripts.  The threat model below
+defines what emuxfs intends to defend against and what it explicitly does not
+defend against.
+
+Build inputs are the OpenBSD base system (`clang`, base `libfuse`, and `zlib`)
+and two SHA-pinned GitHub Actions used only by workflows.  There are no
+third-party package-manager dependencies or vendored runtime libraries; the
+only in-repository compatibility header is `compat/stdckdint.h`.  Vulnerabilities
+that exist solely in OpenBSD base-system components or outside tools should be
+reported to their upstream projects.  A report about how emuxfs uses those
+components is in scope here.
+
+## Coordinated disclosure and security advisories
+
+1. Submit the report privately through GitHub Private Vulnerability Reporting.
+   If that feature is unavailable, open a minimal public issue asking for a
+   private contact without describing the vulnerability.
+2. The maintainer reviews the report, confirms the affected scope, and asks
+   for any missing details through the private advisory discussion.
+3. Prepare and validate the fix privately, for example in a draft GitHub
+   Security Advisory and temporary private fork.  Run validation only in a
+   disposable OpenBSD environment; do not place vulnerability details,
+   exploit input, credentials, or sensitive logs in public issues, pull
+   requests, commit messages, CI logs, or public documentation.
+4. Before publication, record the affected and fixed revisions, the fixed
+   version when one exists, and the impact and workarounds.  Request a CVE
+   identifier through the GitHub Security Advisory workflow when it is
+   appropriate and explicitly approved by the maintainer; do not request or
+   publish a CVE automatically.
+5. Publish the GitHub Security Advisory and the fix, update `CHANGES.md` with a
+   security entry that points to the advisory, and coordinate the public
+   details with the reporter.  Published advisories are listed at:
+
+   <https://github.com/daviduhden/emuxfs/security/advisories>
+
+Published advisories are the public record of affected and corrected versions.
+Do not link embargoed advisory details from public issues or commits before
+the advisory is published.  There is no fixed embargo period; publication
+occurs when a fix is ready or as otherwise coordinated with the reporter.
+
+## Dependencies and workflow security
+
+Dependabot version updates are configured for GitHub Actions in
+`.github/dependabot.yml`.  External actions are pinned to full commit SHAs with
+a version comment, and workflows declare minimal `GITHUB_TOKEN` permissions.
+The repository's dependency graph can see workflow action references, but C
+build dependencies are supplied by the OpenBSD base system and are not
+represented by a supported package manifest or lockfile.  Review OpenBSD
+errata and base-system updates manually; do not add artificial manifests or
+incomplete dependency submissions merely to populate GitHub's graph.
+
+Dependabot alerts, Dependabot security updates, CodeQL default setup, Secret
+Scanning, Push Protection, and Private Vulnerability Reporting are managed in
+the repository's GitHub settings.  Do not add an advanced CodeQL workflow while
+default setup remains enabled.
+
+## Secrets and credentials
+
+Never commit credentials, API tokens, private keys, session material, or
+environment files containing secrets.  Local test configuration belongs in the
+untracked `test.conf`; do not commit it.  Automation must not embed secrets in
+workflow files or scripts: use GitHub Actions Secrets and protected
+environments when a future workflow genuinely needs credentials.
+
+If a credential is exposed, revoke and replace it through the issuing service
+immediately.  Removing the commit is not sufficient, and history must not be
+rewritten without maintainer coordination.  Secret Scanning alerts identify the
+affected repository location; do not reproduce secret values in issues,
+advisories, or logs.  Push Protection blocks recognized secrets before they
+reach the repository.
 
 ## Threat model
 

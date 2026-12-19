@@ -90,7 +90,7 @@ Refer to the [emuxfs(1)](emuxfs.1) manual page for details.
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | internal structure and layering |
 | [`ON_DISK_FORMAT.md`](ON_DISK_FORMAT.md) | the persistent format of the `.muxfs` directory |
 | [`RECOVERY.md`](RECOVERY.md) | expected state after failures and how to recover |
-| [`SECURITY.md`](SECURITY.md) | threat model, pledge/unveil policy, privilege model |
+| [`SECURITY.md`](SECURITY.md) | vulnerability reporting, coordinated disclosure, threat model, sandbox policy |
 | [`TESTING.md`](TESTING.md) | unit, integration, crash and fuzz tests |
 | [`COMPATIBILITY.md`](COMPATIBILITY.md) | OpenBSD 8.0, FUSE and format compatibility |
 | [`NOTICE.md`](NOTICE.md) | provenance and licensing |
@@ -101,7 +101,11 @@ Refer to the [emuxfs(1)](emuxfs.1) manual page for details.
 ## Contributing
 
 Bug reports, usability reports and patches are welcome; please use the project
-repository.
+repository.  Report suspected security vulnerabilities privately through
+[GitHub Private Vulnerability Reporting](https://github.com/daviduhden/emuxfs/security/advisories/new),
+not in public issues.  See [`SECURITY.md`](SECURITY.md) and
+[`CONTRIBUTING.md`](CONTRIBUTING.md) for the disclosure process and secret
+handling rules.
 
 If you want to read the code then start with [`GLOSSARY.md`](GLOSSARY.md), then
 [`emuxfs.h`](emuxfs.h), then [`ARCHITECTURE.md`](ARCHITECTURE.md).  Coding
