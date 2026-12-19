@@ -1,0 +1,43 @@
+---
+name: Static Analysis
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: static-analysis-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-analysis:
+    name: Script and configuration checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check Perl syntax
+        run: |
+          set -eu
+          find scripts tests -type f -name '*.pl' -print0 | xargs -0 -n1 perl -cw
+          perl -cw test.pl
+
+      - name: Lint shell scripts
+        run: shellcheck tests/fuzz-smoke.sh tests/unit/stdckdint-compile-fail.sh
+
+      - name: Run CI orchestration regression tests
+        run: python3 tests/ci-perl-check.py
+
+      - name: Run agent knowledge validator contract tests
+        run: prove tests/agent_knowledge_validator/test_validator.pl
