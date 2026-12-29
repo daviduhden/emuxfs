@@ -141,7 +141,7 @@ ownership or timestamps.
 ## CI
 
 The CI guest is OpenBSD **8.0** on amd64, through
-`vmactions/openbsd-vm@v1.4.9`.  The job runs: build, `make check`, `make
+`vmactions/openbsd-vm@v1.5.0`.  The job runs: build, `make check`, `make
 test` and `test_core`, integration (FUSE is a required CI prerequisite), parallel stress,
 fault build and crash suite, bounded fuzzing, install, `mandoc -T lint`,
 `ldd`, a fallback-allocator rebuild and unit test, and a final clean rebuild.

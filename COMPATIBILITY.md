@@ -111,7 +111,7 @@ provenance.
 
 ## CI
 
-The CI matrix is OpenBSD **8.0**, using `vmactions/openbsd-vm@v1.4.9` on
+The CI matrix is OpenBSD **8.0**, using `vmactions/openbsd-vm@v1.5.0` on
 `ubuntu-latest`.  The same full test set runs on two architectures, **amd64**
 and **arm64** (`arch: aarch64`): build
 with clang and C23, the strict warning build (`make check`), the unit tests,
