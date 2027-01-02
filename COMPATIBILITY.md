@@ -3,8 +3,7 @@
 ## Target system
 
 emuxfs targets OpenBSD 8.0 on amd64 and arm64.  There is no
-version-conditional code; CI builds and tests both architectures on the same
-release.
+version-conditional code. Manual CI uses the same release for both targets.
 
 ## FUSE backend: the native OpenBSD implementation
 
@@ -112,11 +111,11 @@ provenance.
 ## CI
 
 The CI matrix is OpenBSD **8.0**, using `vmactions/openbsd-vm@v1.5.0` on
-`ubuntu-latest`.  The same full test set runs on two architectures, **amd64**
-and **arm64** (`arch: aarch64`): build
-with clang and C23, the strict warning build (`make check`), the unit tests,
-the FUSE integration tests, the fault-injection tests, install, `mandoc`, and a
-clean rebuild.  No external FUSE package is needed
+`ubuntu-latest`. Every run includes **amd64**. Select `arm64` to add
+**arm64** (`arch: aarch64`). Each job builds with clang and C23, checks
+strict warnings (`make check`), runs unit, FUSE integration and fault-injection
+tests, and checks installation, `mandoc` and a clean rebuild.
+No external FUSE package is needed
 because the native implementation is part of the base system.  Both jobs invoke `scripts/ci-openbsd.pl`, which requires root and
 `/dev/fuse0`; absent prerequisites fail CI rather than omitting runtime tests.
 

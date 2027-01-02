@@ -42,8 +42,9 @@ the fault-injection suite and a bounded parser fuzz run (libFuzzer where
 available, otherwise the standalone mutation driver).
 `.github/workflows/ci.yml` runs that sequence, plus installation, manual-page
 linting, linkage checks, a fallback-allocator rebuild and a final clean
-rebuild, on OpenBSD 8.0 amd64.  A stability claim is never made from
-static analysis alone.
+rebuild, on OpenBSD 8.0 amd64. Select `arm64` when dispatching CI to run the
+same checks on arm64 as well. A stability claim is never made from static
+analysis alone.
 
 The workflow configuration defines intended validation, rather than proving a
 particular revision passed. Assess stability using a completed CI run for the

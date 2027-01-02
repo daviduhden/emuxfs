@@ -128,8 +128,9 @@ default five-line limit; the bounded fuzz fallback lives in
 installs, runs `mandoc` and linkage checks, rebuilds with
 `EMUXFS_DS_MALLOC=1` and performs a final clean rebuild.  A skipped FUSE step
 is **not** a pass. CI must fail when its required root/FUSE prerequisites are
-missing; local integration suites may still report an explicit skip.  The actual CI target is OpenBSD 8.0 amd64; see
-`.github/workflows/ci.yml`, not a prose summary.  The agent knowledge
+missing. Local integration suites may still report an explicit skip.
+Manual CI always runs OpenBSD 8.0 amd64. Set `arm64` to true to run the same
+suite on arm64 as well. See `.github/workflows/ci.yml`. The agent knowledge
 contract is a separate manual workflow at
 `.github/workflows/agent-knowledge-validation.yml`; the OpenBSD jobs do not
 run it.  `.github/workflows/static-analysis.yml` runs on pull requests, pushes

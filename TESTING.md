@@ -244,8 +244,8 @@ described as Tested or Hardened on the strength of static analysis alone.
 
 `.github/workflows/ci.yml` runs on `ubuntu-latest` but executes inside a real
 OpenBSD virtual machine through `vmactions/openbsd-vm@v1.5.0`.  The target is
-**OpenBSD 8.0**, on two architectures: **amd64** and **arm64**
-(`arch: aarch64`).  Both run the same sequence: build (clang, C23), strict
+**OpenBSD 8.0** on **amd64**. The manual `arm64` input adds **arm64**
+(`arch: aarch64`). Both run the same sequence including the build (clang, C23), strict
 warnings (`make check`, `-Werror`), unit tests (`make test` and
 `test_core`, including the stdckdint conformance and compile-fail checks),
 FUSE integration tests, the parallel-load stress test,
