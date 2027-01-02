@@ -752,13 +752,20 @@ sub rename_checks {
     mkdir($locked) or die "mkdir locked: $!";
     mkdir($shared) or die "mkdir shared: $!";
     chmod( 0755, $locked ) or die "chmod locked: $!";
-    chmod( 01777, $shared ) or die "chmod shared: $!";
+    chown( 65534, 65534, $shared ) or die "chown shared: $!";
+    chmod( 0700, $shared ) or die "chmod shared: $!";
     for my $file ( "$locked/file", "$shared/other", "$shared/own" ) {
         open( my $fh, ">", $file ) or die "create rename fixture: $!";
         print {$fh} "test data\n";
         close($fh) or die "close rename fixture: $!";
     }
     chown( 65534, 65534, "$shared/own" ) or die "chown own: $!";
+    for my $dir ( "$shared/src", "$shared/dst" ) {
+        mkdir($dir) or die "mkdir rename fixture: $!";
+        chown( 65534, 65534, $dir ) or die "chown rename fixture: $!";
+    }
+    chmod( 0755, "$shared/src" ) or die "chmod source: $!";
+    chmod( 0555, "$shared/dst" ) or die "chmod destination: $!";
     my %before = map { $_ => slurp("$_/.muxfs/state.db") } ( $dev_a, $dev_b );
     fail("rename with missing parent succeeded")
       if rename( "$locked/file", "$locked/missing/file" );
@@ -772,8 +779,7 @@ sub rename_checks {
         POSIX::_exit(2) unless $> == 65534;
         POSIX::_exit(1) if rename( "$locked/file", "$shared/new" );
         POSIX::_exit(1) if rename( "$shared/own", "$locked/new" );
-        POSIX::_exit(1) if rename( "$shared/other", "$shared/new" );
-        POSIX::_exit(1) if rename( "$shared/own", "$shared/other" );
+        POSIX::_exit(1) if rename( "$shared/src", "$shared/dst" );
         POSIX::_exit(0);
     }
     waitpid( $pid, 0 );
@@ -786,12 +792,7 @@ sub rename_checks {
             fail("rejected rename lost an entry") unless -f "$dev/$file";
         }
     }
-    for my $dir ( "$shared/src", "$shared/dst" ) {
-        mkdir($dir) or die "mkdir rename fixture: $!";
-        chown( 65534, 65534, $dir ) or die "chown rename fixture: $!";
-    }
-    chmod( 0755, "$shared/src" ) or die "chmod source: $!";
-    chmod( 0555, "$shared/dst" ) or die "chmod destination: $!";
+    chmod( 0755, "$shared/dst" ) or die "allow replacement: $!";
     $pid = fork();
     die "fork allowed rename: $!" unless defined $pid;
     if ( $pid == 0 ) {

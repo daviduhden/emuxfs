@@ -2259,6 +2259,14 @@ emuxfs_is_hardlink(const struct stat *st)
 	return S_ISREG(st->st_mode) && (st->st_nlink > 1);
 }
 
+/* A sticky parent protects each existing name on either side of a rename. */
+EMUXFS bool
+emuxfs_sticky_allows(const struct stat *parent, const struct stat *node, uid_t uid)
+{
+	return !(parent->st_mode & S_ISTXT) || uid == 0 ||
+	    uid == parent->st_uid || uid == node->st_uid;
+}
+
 /*
  * Read exactly 'sz' bytes, retrying on EINTR and short transfers.  A zero
  * return before the requested size is an unexpected end of file and fails.

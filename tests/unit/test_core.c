@@ -1114,6 +1114,21 @@ test_dynamic_stack(void)
 		exit(-1);
 }
 
+/* pledge(2) masks sticky bits on chmod. Model existing directory metadata. */
+static void
+test_sticky_rename(void)
+{
+	struct stat parent = {.st_mode = S_IFDIR | S_ISTXT | 0777, .st_uid = 10};
+	struct stat node = {.st_mode = S_IFREG | 0644, .st_uid = 20};
+
+	CHECK(emuxfs_sticky_allows(&parent, &node, 0));
+	CHECK(emuxfs_sticky_allows(&parent, &node, 10));
+	CHECK(emuxfs_sticky_allows(&parent, &node, 20));
+	CHECK(!emuxfs_sticky_allows(&parent, &node, 30));
+	parent.st_mode = S_IFDIR | 0777;
+	CHECK(emuxfs_sticky_allows(&parent, &node, 30));
+}
+
 static void
 test_update_limits(void)
 {
@@ -1157,6 +1172,7 @@ main(int, char *[])
 	} while (0)
 	RUN(test_dynamic_stack);
 	RUN(test_verified_range);
+	RUN(test_sticky_rename);
 	RUN(test_update_limits);
 	RUN(test_checksums);
 	RUN(test_meta_size_and_align);

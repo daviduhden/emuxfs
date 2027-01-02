@@ -38,6 +38,8 @@ program entry point.  It covers:
   rejected growth, with both allocation backends;
 * non-page-aligned digest reads, clipped output across sibling groups,
   mismatched parent and root checksums, and truncated or missing trees;
+* sticky directory ownership decisions using synthetic metadata, since
+  pledge masks the sticky bit when changing a directory mode;
 * sparse growth at the 256 MiB per-call limit, successive increments and
   overflow rejection using arithmetic fixtures without allocating files;
 * CRC32/MD5/SHA-1 known-answer vectors and stored byte order;
@@ -82,7 +84,7 @@ make integration
 
 The suite formats two fresh devices, mounts them and then exercises: create,
 mkdir, symlink, write, read, truncate, rename (files, directories, missing
-parents, descendants, parent permissions and sticky directories), unlink,
+parents, descendants, parent permissions and directory replacements), unlink,
 rmdir, chmod, boundary sizes (0, 1, 4095, 4096, 4097, 8191, 8192, 8193,
 65537), a deep
 tree, unusual but valid names, the refusal of a second mount of an

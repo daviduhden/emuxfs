@@ -409,6 +409,7 @@ EMUXFS int emuxfs_restore_now(void);
  * them as independent objects.
  */
 EMUXFS bool emuxfs_is_hardlink(const struct stat *);
+EMUXFS bool emuxfs_sticky_allows(const struct stat *, const struct stat *, uid_t);
 
 /*
  * Exact positioning I/O.  Both return 0 on success and 1 on error or

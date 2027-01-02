@@ -2359,7 +2359,6 @@ emuxfs_rename_lookup(int fd, dev_t device, const char *path,
 {
 	char		parent[PATH_MAX], *sep;
 	struct stat	st;
-	uid_t		uid;
 
 	if (strlcpy(parent, path, sizeof(parent)) >= sizeof(parent))
 		return ENAMETOOLONG;
@@ -2396,13 +2395,10 @@ emuxfs_rename_lookup(int fd, dev_t device, const char *path,
 	    (node->st_flags & (UF_IMMUTABLE | SF_IMMUTABLE |
 		UF_APPEND | SF_APPEND)))
 		return EPERM;
-	uid = geteuid();
-	if ((st.st_mode & S_ISTXT) && uid != 0 && uid != st.st_uid &&
-	    uid != node->st_uid)
+	if (!emuxfs_sticky_allows(&st, node, geteuid()))
 		return EPERM;
-	/* rename(2) requires write access to the source directory itself. */
-	if (exists == nullptr && S_ISDIR(node->st_mode) &&
-	    faccessat(fd, path, W_OK, AT_EACCESS))
+	/* UFS checks both directories when replacing an existing directory. */
+	if (S_ISDIR(node->st_mode) && faccessat(fd, path, W_OK, AT_EACCESS))
 		return errno;
 	if (exists != nullptr)
 		*exists = true;
