@@ -723,6 +723,22 @@ sub open_fallback {
     }
     waitpid( $pid, 0 );
     fail("permission-denied open unexpectedly succeeded") if $? != 0;
+    my %before = map { $_ => slurp("$_/.muxfs/state.db") } ( $dev_a, $dev_b );
+    $pid = fork();
+    die "fork truncate permission probe: $!" unless defined $pid;
+    if ( $pid == 0 ) {
+        $) = "65534 65534";
+        $> = 65534;
+        POSIX::_exit(2) unless $> == 65534;
+        POSIX::_exit( truncate( "$mp/gone", 0 ) ? 1 : 0 );
+    }
+    waitpid( $pid, 0 );
+    fail("permission-denied truncate unexpectedly succeeded") if $? != 0;
+    for my $dev ( $dev_a, $dev_b ) {
+        fail("rejected truncate changed device state")
+          unless defined( $before{$dev} ) &&
+          ( slurp("$dev/.muxfs/state.db") // q{} ) eq $before{$dev};
+    }
     must_run( "restore gone mode", "chmod", "600", "$mp/gone" );
     return;
 }

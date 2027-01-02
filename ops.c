@@ -1454,13 +1454,13 @@ static int
 emuxfs_truncate_inner(int root_fd, struct emuxfs_op_update_args *args,
     enum emuxfs_chk_alg_type alg, size_t chksz, struct stat *st,
     struct emuxfs_meta *prewr_meta, struct emuxfs_meta *wr_meta,
-    struct emuxfs_desc *wr_desc, int *err, int lfile_fd)
+    struct emuxfs_desc *wr_desc, int *err, int lfile_fd, bool *mutated)
 {
 	EMUXFS_TRACE("enter");
 	int	rc;
 	int	fd;
 	uint8_t content_buf[EMUXFS_BLOCK_SIZE];
-	size_t	prewr_sz, smaller_sz, larger_sz;
+	size_t	prewr_sz;
 
 	struct emuxfs_chk prewr_content_chk;
 	uint8_t		  prewr_content_sum[EMUXFS_CHKSZ_MAX];
@@ -1476,36 +1476,21 @@ emuxfs_truncate_inner(int root_fd, struct emuxfs_op_update_args *args,
 
 	const size_t blksz = EMUXFS_BLOCK_SIZE;
 
-	rc = EMUXFS_EINT;
+	rc = EMUXFS_EFS;
 	fd = -1;
 	lfd = -1;
 	lfile = MAP_FAILED;
 	r.lfilesz = 0;
 
 	emuxfs_eids_set();
-	fd = openat(root_fd, args->path, O_RDWR | O_NOFOLLOW);
+	fd = openat(root_fd, args->path, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
 	*err = errno;
 	emuxfs_eids_reset();
-	if (fd == -1) {
-		rc = EMUXFS_EFS;
+	if (fd == -1)
 		goto out;
-	}
-	if (args->offset < 0) {
-		rc = EMUXFS_EFS;
-		goto out;
-	}
+	*err = EIO;
 	newoff = (size_t)args->offset;
-
-	if (st->st_size < 0) {
-		rc = EMUXFS_EFS;
-		goto out;
-	}
-	larger_sz = smaller_sz = prewr_sz = (size_t)st->st_size;
-	if (newoff > larger_sz)
-		larger_sz = newoff;
-	if (newoff < smaller_sz)
-		smaller_sz = newoff;
-
+	prewr_sz = (size_t)st->st_size;
 	if (newoff == prewr_sz) {
 		rc = 0;
 		goto out;
@@ -1534,47 +1519,19 @@ emuxfs_truncate_inner(int root_fd, struct emuxfs_op_update_args *args,
 			if (r.byte_begin > 1)
 				--r.byte_begin;
 		}
-		emuxfs_range_compute(&r, chksz);
-
-		if (emuxfs_lfile_open(&lfd, lfile_fd, st->st_ino, O_RDONLY))
+		if (emuxfs_lfile_verify(fd, lfile_fd, alg, st, r.byte_begin,
+			r.byte_end, &prewr_meta->checksums[chksz], nullptr,
+			nullptr)) {
+			rc = EMUXFS_ECHK;
 			goto out;
-		if ((lfile = mmap(nullptr, r.lfilesz, PROT_READ, MAP_SHARED,
-			 lfd, (off_t)r.lfileoff)) == MAP_FAILED)
-			goto out;
-
-		for (i = r.blk_index_begin; i < r.blk_index_end; ++i) {
-			i_offset = i * blksz;
-			rdsz = blksz;
-			if (i_offset + rdsz > prewr_sz)
-				rdsz = prewr_sz - i_offset;
-			if (pread(fd, content_buf, rdsz, (off_t)i_offset) !=
-			    (ssize_t)rdsz) {
-				rc = EMUXFS_EFS;
-				goto out;
-			}
-			emuxfs_chk_init(&prewr_content_chk, alg);
-			emuxfs_chk_update(
-			    &prewr_content_chk, content_buf, rdsz);
-			emuxfs_chk_final(prewr_content_sum, &prewr_content_chk);
-			if (bcmp(prewr_content_sum,
-				&lfile[chksz * (i - r.blk_index_begin)],
-				chksz) != 0) {
-				rc = EMUXFS_ECHK;
-				goto out;
-			}
 		}
-
-		if (munmap(lfile, r.lfilesz))
-			exit(-1);
-		lfile = MAP_FAILED;
-		r.lfilesz = 0;
-		if (close(lfd))
-			exit(-1);
-		lfd = -1;
 	}
 
 	szcase = (prewr_sz > blksz) ? 1 : 0;
 	szcase += (newoff > blksz) ? 2 : 0;
+	/* Creating, deleting or resizing a tree may fail partway through. */
+	if (szcase != 0)
+		*mutated = true;
 	switch (szcase) {
 	case 1:
 		if (emuxfs_lfile_delete(lfile_fd, st->st_ino))
@@ -1764,9 +1721,10 @@ emuxfs_truncate_inner(int root_fd, struct emuxfs_op_update_args *args,
 	}
 
 	if (ftruncate(fd, (off_t)newoff)) {
-		rc = EMUXFS_EFS;
+		*err = errno;
 		goto out;
 	}
+	*mutated = true;
 
 	wr_desc->size = newoff;
 
@@ -1783,8 +1741,7 @@ out:
 			exit(-1); /* Programming error. */
 		if (munmap(lfile, r.lfilesz))
 			exit(-1);
-	} else if (r.lfilesz != 0)
-		exit(-1); /* Programming error. */
+	}
 	if (lfd != -1) {
 		if (close(lfd))
 			exit(-1);
@@ -1794,6 +1751,21 @@ out:
 			exit(-1);
 	}
 	return rc;
+}
+
+static int
+emuxfs_write_data(int fd, const void *buf, size_t size, size_t offset,
+    int *err, bool *mutated)
+{
+	ssize_t n;
+
+	n = pwrite(fd, buf, size, (off_t)offset);
+	if (n > 0)
+		*mutated = true;
+	if (n == (ssize_t)size)
+		return 0;
+	*err = n < 0 ? errno : EIO;
+	return 1;
 }
 
 /*
@@ -1810,7 +1782,7 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
     enum emuxfs_chk_alg_type alg, size_t chksz, struct stat *st,
     struct emuxfs_meta *prewr_meta, struct emuxfs_meta *wr_meta,
     struct emuxfs_desc *wr_desc, int *err, int lfile_fd,
-    const struct emuxfs_wrctx *wc)
+    const struct emuxfs_wrctx *wc, bool *mutated)
 {
 	EMUXFS_TRACE("enter");
 	int	rc;
@@ -1823,7 +1795,7 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
 	struct emuxfs_chk wr_content_chk;
 
 	struct emuxfs_range r;
-	size_t	 rdsz, i_offset, wroff, off, beginsz, padsz, wrsz, endsz;
+	size_t	 i_offset, wroff, off, beginsz, padsz, wrsz, endsz;
 	size_t	 newoff;
 	uint64_t i;
 	int	 lfd;
@@ -1831,7 +1803,7 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
 
 	const size_t blksz = EMUXFS_BLOCK_SIZE;
 
-	rc = EMUXFS_EINT;
+	rc = EMUXFS_EFS;
 	fd = -1;
 	lfd = -1;
 	lfile = MAP_FAILED;
@@ -1841,30 +1813,17 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
 		emuxfs_eids_wrctx_set(wc);
 	else
 		emuxfs_eids_set();
-	fd = openat(root_fd, args->path, O_RDWR | O_NOFOLLOW);
+	fd = openat(root_fd, args->path, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
 	*err = errno;
 	emuxfs_eids_reset();
-	if (fd == -1) {
-		rc = EMUXFS_EFS;
+	if (fd == -1)
 		goto out;
-	}
-	if (args->offset < 0) {
-		rc = EMUXFS_EFS;
-		goto out;
-	}
+	*err = EIO;
 	newoff = (size_t)args->offset;
-
-	if (st->st_size < 0) {
-		rc = EMUXFS_EFS;
-		goto out;
-	}
-	largest_sz = prewr_sz = (size_t)st->st_size;
-	if (ckd_add(&wrub, newoff, args->bufsz)) {
-		rc = EMUXFS_EFS;
-		goto out;
-	}
-	if (wrub > largest_sz)
-		largest_sz = wrub;
+	prewr_sz = (size_t)st->st_size;
+	/* emuxfs_update_limits checked the end before opening this file. */
+	wrub = newoff + args->bufsz;
+	largest_sz = wrub > prewr_sz ? wrub : prewr_sz;
 
 	if (prewr_sz <= blksz) {
 		/*
@@ -1888,50 +1847,19 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
 			rc = EMUXFS_ECHK;
 			goto out;
 		}
-	} else if (newoff < prewr_sz) {
-		r.byte_begin = newoff;
-		r.byte_end = newoff + args->bufsz;
-		if (r.byte_end > prewr_sz)
-			r.byte_end = prewr_sz;
-		emuxfs_range_compute(&r, chksz);
-
-		if (emuxfs_lfile_open(&lfd, lfile_fd, st->st_ino, O_RDONLY))
+	} else {
+		r.byte_begin = newoff < prewr_sz ? newoff : prewr_sz - 1;
+		r.byte_end = wrub < prewr_sz ? wrub : prewr_sz;
+		if (emuxfs_lfile_verify(fd, lfile_fd, alg, st, r.byte_begin,
+			r.byte_end, &prewr_meta->checksums[chksz], nullptr,
+			nullptr)) {
+			rc = EMUXFS_ECHK;
 			goto out;
-		if ((lfile = mmap(nullptr, r.lfilesz, PROT_READ, MAP_SHARED,
-			 lfd, (off_t)r.lfileoff)) == MAP_FAILED)
-			goto out;
-
-		for (i = r.blk_index_begin; i < r.blk_index_end; ++i) {
-			i_offset = i * blksz;
-			rdsz = blksz;
-			if (i_offset + rdsz > prewr_sz)
-				rdsz = prewr_sz - i_offset;
-			if (pread(fd, content_buf, rdsz, (off_t)i_offset) !=
-			    (ssize_t)rdsz) {
-				rc = EMUXFS_EFS;
-				goto out;
-			}
-			emuxfs_chk_init(&prewr_content_chk, alg);
-			emuxfs_chk_update(
-			    &prewr_content_chk, content_buf, rdsz);
-			emuxfs_chk_final(prewr_content_sum, &prewr_content_chk);
-			if (bcmp(prewr_content_sum,
-				&lfile[chksz * (i - r.blk_index_begin)],
-				chksz) != 0) {
-				rc = EMUXFS_ECHK;
-				goto out;
-			}
 		}
-
-		if (munmap(lfile, r.lfilesz))
-			exit(-1);
-		lfile = MAP_FAILED;
-		r.lfilesz = 0;
-		if (close(lfd))
-			exit(-1);
-		lfd = -1;
 	}
 
+	if (wrub > blksz && wrub > prewr_sz)
+		*mutated = true;
 	if ((prewr_sz <= blksz) && (wrub > blksz)) {
 		if (emuxfs_lfile_create(lfile_fd, chksz, st->st_ino, wrub))
 			goto out;
@@ -1939,11 +1867,9 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
 
 	if (largest_sz <= blksz) {
 		memcpy(&content_buf[newoff], args->buf, args->bufsz);
-		if (pwrite(fd, args->buf, args->bufsz, (off_t)newoff) !=
-		    (ssize_t)args->bufsz) {
-			rc = EMUXFS_EFS;
+		if (emuxfs_write_data(fd, args->buf, args->bufsz, newoff,
+			err, mutated))
 			goto out;
-		}
 
 		emuxfs_chk_init(&wr_content_chk, alg);
 		emuxfs_chk_update(&wr_content_chk, content_buf, largest_sz);
@@ -2036,11 +1962,9 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
 				off += endsz;
 			}
 
-			if (pwrite(fd, content_buf, off, (off_t)i_offset) !=
-			    (ssize_t)off) {
-				rc = EMUXFS_EFS;
+			if (emuxfs_write_data(fd, content_buf, off, i_offset,
+				err, mutated))
 				goto out;
-			}
 
 			emuxfs_chk_init(&wr_content_chk, alg);
 			emuxfs_chk_update(&wr_content_chk, content_buf, off);
@@ -2076,8 +2000,7 @@ out:
 			exit(-1); /* Programming error. */
 		if (munmap(lfile, r.lfilesz))
 			exit(-1);
-	} else if (r.lfilesz != 0)
-		exit(-1); /* Programming error. */
+	}
 	if (lfd != -1) {
 		if (close(lfd))
 			exit(-1);
@@ -2093,10 +2016,8 @@ out:
  * Apply a metadata, truncate or write update to every usable device.  The
  * pre-image is fully verified before mutation, hard links are refused, and
  * the resulting metadata is fsynced before readback and ancestor
- * recomputation.  A failed truncate or write is treated as a partial mutation
- * and degrades the device even when no device has committed yet, because the
- * syscall may already have changed the file.  chmod, chown and utimens are
- * single syscalls, so their failure can be canceled cleanly.
+ * recomputation. Cancel a rejected request before mutation. Once a mirror
+ * commits or local content or tree changes may have started, fail closed.
  */
 static int
 emuxfs_op_update(struct emuxfs_op_update_args *args)
@@ -2110,7 +2031,7 @@ emuxfs_op_update(struct emuxfs_op_update_args *args)
 	size_t			 chksz;
 
 	int		   rc, err, subrc, subfd;
-	bool		   has_write;
+	bool		   has_write, mutated;
 	struct stat	   prewr_st;
 	ino_t		   prewr_ino;
 	struct emuxfs_meta prewr_meta;
@@ -2191,6 +2112,17 @@ emuxfs_op_update(struct emuxfs_op_update_args *args)
 		    0)
 			goto fail;
 
+		if (args->type == EMUXFS_UT_TRUNCATE || args->type == EMUXFS_UT_WRITE) {
+			err = emuxfs_update_limits(prewr_st.st_size, args->offset,
+			    args->type == EMUXFS_UT_WRITE ? args->bufsz : 0);
+			if (err) {
+				if (has_write)
+					goto fail;
+				rc = -err;
+				goto early;
+			}
+		}
+		mutated = false;
 		wr_desc = prewr_desc;
 		wr_meta = prewr_meta;
 
@@ -2233,12 +2165,12 @@ emuxfs_op_update(struct emuxfs_op_update_args *args)
 		case EMUXFS_UT_TRUNCATE:
 			subrc = emuxfs_truncate_inner(fd, args, alg, chksz,
 			    &prewr_st, &prewr_meta, &wr_meta, &wr_desc, &err,
-			    dev->lfile_fd);
+			    dev->lfile_fd, &mutated);
 			break;
 		case EMUXFS_UT_WRITE:
 			subrc = emuxfs_write_inner(fd, args, alg, chksz,
 			    &prewr_st, &prewr_meta, &wr_meta, &wr_desc, &err,
-			    dev->lfile_fd, wc);
+			    dev->lfile_fd, wc, &mutated);
 			break;
 		default:
 			exit(-1); /* Programming error. */
@@ -2249,19 +2181,9 @@ emuxfs_op_update(struct emuxfs_op_update_args *args)
 		case EMUXFS_EINT:
 			exit(-1); /* Unrecoverable runtime error. */
 		case EMUXFS_EFS:
-			if (has_write)
+			if (has_write || mutated)
 				goto fail;
-			/*
-			 * A failed truncate or write may already have changed
-			 * the file before reporting the error, so it must be
-			 * treated as a partial mutation and degraded.  chmod,
-			 * chown and utimens are single syscalls: failure means
-			 * no change and the operation can be cancelled.
-			 */
-			if ((args->type == EMUXFS_UT_TRUNCATE) ||
-			    (args->type == EMUXFS_UT_WRITE))
-				goto fail;
-			rc = -err;
+			rc = -(err ? err : EIO);
 			goto early;
 		case EMUXFS_ECHK:
 			goto fail;

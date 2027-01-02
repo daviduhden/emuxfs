@@ -25,6 +25,8 @@ constexpr size_t EMUXFS_BLOCK_SIZE = 4'096;
 constexpr size_t EMUXFS_MEM_ALIGN = sizeof(uint64_t);
 constexpr size_t EMUXFS_UUID_SIZE = 16;
 constexpr size_t EMUXFS_WRBUF_SIZE = 1'048'576;
+/* Bound the unrequested zero-fill work of one sparse extension. */
+constexpr size_t EMUXFS_MAX_HOLE = 65'536 * EMUXFS_BLOCK_SIZE;
 
 /*
  * The private on-disk directory and its configuration file keep their
@@ -389,6 +391,7 @@ EMUXFS int emuxfs_dir_meta_recompute(
     struct emuxfs_cud *, dind, const struct emuxfs_cud *);
 EMUXFS int    emuxfs_dir_content_chk(uint8_t *, dind, struct emuxfs_dir *);
 EMUXFS size_t emuxfs_align_up(size_t, size_t);
+[[nodiscard]] EMUXFS int emuxfs_update_limits(off_t, off_t, size_t);
 EMUXFS size_t emuxfs_align_down(size_t, size_t);
 /*
  * Drain the restore queue.  Returns 0 when every queued repair succeeded (or

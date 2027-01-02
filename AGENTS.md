@@ -56,6 +56,10 @@ fix the documentation rather than copying the claim.
    mutation is marked degraded; the call succeeds only if at least one device
    completed.  A failure before any mutation must cancel `working` without
    advancing `seq`.
+10. **Sparse updates.** Check offset, end and block rounding before
+    changing data. Bound each sparse extension to `EMUXFS_MAX_HOLE`.
+    Distinguish rejected opens from positive short writes or changes
+    to the checksum tree when choosing cancellation or degradation.
 
 ## Repository map
 

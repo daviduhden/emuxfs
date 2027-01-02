@@ -86,6 +86,10 @@ separation is implemented; do not add one casually.
 
 ## Test suites
 
+For permission refusals, capture both raw state records around the
+unprivileged operation and verify a later normal update succeeds. Use
+the arithmetic unit cases for large gaps without creating large files.
+
 | suite | command | requirements and behavior |
 |-------|---------|---------------------------|
 | unit | `make test`, `make unittest`, `./tests/unit/test_core` | no FUSE; device cases need root; temporary `mkdtemp` sandbox |

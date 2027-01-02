@@ -1114,6 +1114,21 @@ test_dynamic_stack(void)
 		exit(-1);
 }
 
+static void
+test_update_limits(void)
+{
+	const off_t gap = (off_t)EMUXFS_MAX_HOLE;
+
+	CHECK(emuxfs_update_limits(0, -1, 0) == EINVAL);
+	CHECK(emuxfs_update_limits(0, gap, 0) == 0);
+	CHECK(emuxfs_update_limits(0, gap + 1, 0) == EFBIG);
+	CHECK(emuxfs_update_limits(4, gap + 4, 1) == 0);
+	CHECK(emuxfs_update_limits(4, gap + 5, 1) == EFBIG);
+	CHECK(emuxfs_update_limits(gap, gap * 2, 0) == 0);
+	CHECK(emuxfs_update_limits(gap * 2, 0, 0) == 0);
+	CHECK(emuxfs_update_limits(INT64_MAX, INT64_MAX, 1) == EFBIG);
+}
+
 /*
  * Run the headless suite.  Global helpers used by production code (syslog,
  * dynamic stack) are initialized exactly as the real main() does, then each
@@ -1142,6 +1157,7 @@ main(int, char *[])
 	} while (0)
 	RUN(test_dynamic_stack);
 	RUN(test_verified_range);
+	RUN(test_update_limits);
 	RUN(test_checksums);
 	RUN(test_meta_size_and_align);
 	RUN(test_desc_meta);

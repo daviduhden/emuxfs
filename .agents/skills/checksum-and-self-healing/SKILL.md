@@ -57,6 +57,9 @@ requires `MF_ASSIGNED`; do not remove that check.
   root is 4.
 - A partial final block is hashed over its actual bytes, not zero-padded.
 - The root entry is copied into the node's `meta.db` content checksum.
+- Check the actual root level on growth even within one power-of-two
+  allocation range. A new parent level can need additional records.
+  Treat a missing mapping as a failure without trying to unmap it.
 - The tree is memory-mapped and updated in place.  On OpenBSD, a write
   mapping needs `PROT_READ | PROT_WRITE`.
 - `emuxfs_lfile_readback` and FUSE reads share `emuxfs_lfile_verify`.

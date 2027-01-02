@@ -75,8 +75,9 @@ For create, update, delete and rename:
 On a failure **before any mutation**, call `emuxfs_working_cancel(i)`: it
 clears `working` without advancing `seq`.  On a failure **after a mutation**,
 mark the device degraded and call `emuxfs_working_pop`.  A failed truncate or
-write may already have changed data; treat it as a partial mutation and
-degrade rather than cancelling.
+write must distinguish a rejected open or range check from partial data
+or tree mutations. Preserve `mutated` across all blocks and degrade on
+possible partial updates. Keep the 256 MiB sparse gap limit per call.
 
 Per-operation deviations that are intentional:
 

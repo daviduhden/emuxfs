@@ -38,6 +38,8 @@ program entry point.  It covers:
   rejected growth, with both allocation backends;
 * non-page-aligned digest reads, clipped output across sibling groups,
   mismatched parent and root checksums, and truncated or missing trees;
+* sparse growth at the 256 MiB per-call limit, successive increments and
+  overflow rejection using arithmetic fixtures without allocating files;
 * CRC32/MD5/SHA-1 known-answer vectors and stored byte order;
 * metadata entry size and alignment for each algorithm;
 * metadata checksum determinism and sensitivity to owner, mode, size and
@@ -91,7 +93,8 @@ and as a direct modification detected by `audit`), the read-only property of
 `audit` (`muxfs.conf`, `state.db`, `meta.db` and `assign.db` are
 byte-identical before and after), the reproduction of source timestamps by a
 repair, renaming over an existing name, the 512-byte unit of `st_blocks`,
-five repeated mount/unmount cycles, and `version`.
+five repeated mount/unmount cycles, and `version`. A denied truncate
+must preserve both device state records and allow later operations.
 
 A second Perl suite, `test.pl`, is the end-to-end suite ported from the
 original shell tests.  Unlike the integration suite it uses the dedicated

@@ -395,6 +395,9 @@ emuxfs_lfile_resize(
 	for (o2 = 1; o2 < o; o2 *= 2)
 		;
 
+	if (n2 == o2 && emuxfs_lfile_root_level(n) > emuxfs_lfile_root_level(o))
+		return emuxfs_lfile_grow(
+		    lfile_fd, chksz, ino, old_filesz, new_filesz);
 	if (n2 == o2)
 		return 0;
 	else if (n2 > o2) {
@@ -469,6 +472,7 @@ emuxfs_lfile_ancestors_recompute(uint8_t *root_sum, int lfile_fd,
 	uint64_t	  blk_count, root_level, l, li, ln, pli, pln, pi, i, j;
 	uint8_t		 *lfile;
 	struct emuxfs_chk chk;
+	struct stat	  st;
 
 	rc = 1;
 	fd = -1;
@@ -477,15 +481,19 @@ emuxfs_lfile_ancestors_recompute(uint8_t *root_sum, int lfile_fd,
 
 	chksz = emuxfs_chk_size(alg);
 
-	if (iend < 1)
-		exit(-1); /* Programming error. */
+	if (ibegin >= iend)
+		goto out;
 
 	blk_count = (filesz / EMUXFS_BLOCK_SIZE) +
 	    ((filesz % EMUXFS_BLOCK_SIZE) ? 1 : 0);
+	if (iend > blk_count)
+		goto out;
 	lfilesz = chksz * (emuxfs_lfile_root_abs_index(blk_count) + 1);
 	root_level = emuxfs_lfile_root_level(blk_count);
 
 	if (emuxfs_lfile_open(&fd, lfile_fd, ino, O_RDWR))
+		goto out;
+	if (fstat(fd, &st) || st.st_size < 0 || (uint64_t)st.st_size < lfilesz)
 		goto out;
 	if ((lfile = mmap(nullptr, lfilesz, PROT_READ | PROT_WRITE, MAP_SHARED,
 		 fd, 0)) == MAP_FAILED)
@@ -539,8 +547,7 @@ out:
 			exit(-1); /* Programming error. */
 		if (munmap(lfile, lfilesz))
 			exit(-1);
-	} else if (lfilesz != 0)
-		exit(-1); /* Programming error. */
+	}
 	if (fd != -1) {
 		if (close(fd))
 			exit(-1);

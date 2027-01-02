@@ -20,6 +20,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdckdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2193,6 +2194,26 @@ emuxfs_dir_content_chk(uint8_t *sum_out, dind dev_index, struct emuxfs_dir *dir)
 	rc = 0;
 out:
 	return rc;
+}
+
+/*
+ * A truncate supplies a target offset and zero bytes. For a write only
+ * the gap before the supplied bytes is sparse work. Files may grow beyond
+ * this per-operation budget through successive ordinary updates.
+ */
+EMUXFS int
+emuxfs_update_limits(off_t old_size, off_t offset, size_t length)
+{
+	off_t end;
+
+	if (old_size < 0 || offset < 0)
+		return EINVAL;
+	if (ckd_add(&end, offset, length) ||
+	    (uint64_t)end > SIZE_MAX - (EMUXFS_BLOCK_SIZE - 1) ||
+	    (uint64_t)old_size > SIZE_MAX - (EMUXFS_BLOCK_SIZE - 1) ||
+	    (offset > old_size && (uint64_t)(offset - old_size) > EMUXFS_MAX_HOLE))
+		return EFBIG;
+	return 0;
 }
 
 /*

@@ -307,6 +307,12 @@ encountered.
 To minimize this dedicate whole filesystems to the
 .Nm
 array.
+.Pp
+One write or truncate may introduce at most 256 MiB of space between
+the previous end of file and the requested offset.
+Larger gaps fail with
+.Er EFBIG .
+Grow the file in smaller steps when necessary.
 .Sh SECURITY CONSIDERATIONS
 .Nm
 is confined with

@@ -46,6 +46,10 @@ mistake the partial operation for a clean commit.
 
 ## Commands
 
+Permission and range refusals before any mutation cancel the working
+marker without advancing the sequence. A partial data write or a failed
+tree update can leave a changed device and requires degradation.
+
 An unreadable, missing or truncated checksum tree fails verification.
 Mounted reads can try another mirror. Audit reports corruption and
 leaves repairs to the normal recovery commands.

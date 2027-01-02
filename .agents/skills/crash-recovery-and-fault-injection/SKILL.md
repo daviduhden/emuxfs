@@ -53,6 +53,9 @@ through with a warning.  A wrong-sized `state.db` is not force-acceptable.
 - `emuxfs_working_cancel` clears `working` without advancing `seq`; use it only
   when no mutation occurred.
 - `emuxfs_restoring_push/pop` bracket a repair.
+- A denied data open or excessive sparse extension cancels a pristine
+  update. A short positive write or attempted tree mutation may already
+  have changed storage. Trace both cases before changing the error path.
 - `degraded` records an I/O, integrity or sequence-exhaustion fault.  It is
   not cleared by mount, heal or sync; only `format` or replacing the directory
   resolves it.
