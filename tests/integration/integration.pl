@@ -282,6 +282,7 @@ odd_names();
 heal_content();
 heal_missing();
 open_fallback();
+data_update_modes();
 heal_timestamps();
 heal_symlink();
 remount_cycle();
@@ -740,6 +741,41 @@ sub open_fallback {
           ( slurp("$dev/.muxfs/state.db") // q{} ) eq $before{$dev};
     }
     must_run( "restore gone mode", "chmod", "600", "$mp/gone" );
+    return;
+}
+
+sub data_update_modes {
+    print "== data updates preserve ordinary modes on both devices\n";
+    my $name = "mode-data";
+    open( my $fh, ">", "$mp/$name" ) or die "create mode fixture: $!";
+    print {$fh} "test data\n";
+    close($fh) or die "close mode fixture: $!";
+    chown( 65534, 65534, "$mp/$name" ) or die "chown mode fixture: $!";
+    for my $action (qw(append truncate)) {
+        # A non-executable data file owned only by the test caller.
+        chmod( 06600, "$mp/$name" ) or die "chmod mode fixture: $!";
+        my $pid = fork();
+        die "fork mode check: $!" unless defined $pid;
+        if ( $pid == 0 ) {
+            $) = "65534 65534";
+            $> = 65534;
+            POSIX::_exit(2) unless $> == 65534;
+            if ( $action eq "truncate" ) {
+                POSIX::_exit( truncate( "$mp/$name", 1 ) ? 0 : 1 );
+            }
+            open( my $out, ">>", "$mp/$name" ) or POSIX::_exit(1);
+            print {$out} "x" or POSIX::_exit(1);
+            POSIX::_exit( close($out) ? 0 : 1 );
+        }
+        waitpid( $pid, 0 );
+        fail("mode fixture update failed") if $? != 0;
+        for my $dev ( $dev_a, $dev_b ) {
+            my @st = stat("$dev/$name");
+            fail("unexpected mode after $action")
+              unless @st && ( $st[2] & 07777 ) == 0600;
+        }
+    }
+    unlink("$mp/$name") or fail("remove mode fixture: $!");
     return;
 }
 

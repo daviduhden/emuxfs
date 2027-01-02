@@ -41,7 +41,8 @@ Promise coverage, as documented in `sandbox.h` and `SECURITY.md`:
 - `rpath`: openat for read, fstatat, fstatfs/fstatvfs, faccessat, readlinkat.
 - `wpath`: openat for write, truncate.
 - `cpath`: mkdirat, unlinkat, renameat, symlinkat.
-- `fattr`: fchmodat, utimensat.
+- `fattr`: fchmod, fchmodat, utimensat. Use the pinned descriptor to
+  remove set-ID bits before unprivileged data changes.
 - `chown`: fchownat with an arbitrary owner/group (format, restore, chown).
 - `id`: seteuid/setegid/setgroups for FUSE caller impersonation.
 - `unix`: syslog(3) over an AF_UNIX socket.

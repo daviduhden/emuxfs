@@ -1441,6 +1441,38 @@ struct emuxfs_op_update_args {
 };
 
 /*
+ * The caller already opened the pinned descriptor for writing. Confirm its
+ * identity before privileged bookkeeping. Clear both set-ID bits before
+ * an unprivileged update, including on systems that consult the real uid.
+ */
+static int
+emuxfs_prepare_data(int fd, const struct stat *before,
+    const struct emuxfs_wrctx *wc, struct emuxfs_desc *desc, int *err,
+    bool *mutated)
+{
+	struct stat st;
+	uid_t uid = wc ? wc->user : fuse_get_context()->uid;
+
+	if (fstat(fd, &st) || !S_ISREG(st.st_mode) ||
+	    st.st_dev != before->st_dev || st.st_ino != before->st_ino ||
+	    st.st_uid != before->st_uid || st.st_gid != before->st_gid ||
+	    st.st_mode != before->st_mode || st.st_size != before->st_size ||
+	    emuxfs_is_hardlink(&st))
+		return EMUXFS_ECHK;
+	if (uid == 0 || !(st.st_mode & (S_ISUID | S_ISGID)))
+		return 0;
+	if (fchmod(fd, st.st_mode & 01777)) {
+		*err = errno;
+		return EMUXFS_EFS;
+	}
+	*mutated = true;
+	if (fstat(fd, &st) || (st.st_mode & (S_ISUID | S_ISGID)))
+		return EMUXFS_ECHK;
+	desc->mode = st.st_mode;
+	return 0;
+}
+
+/*
  * Resize one device's file and update its checksum tree.  The switch on
  * old/new size class handles the four meaningful cases: large to small,
  * small to large, large to large, and small to small.  Before mutating, the
@@ -1457,7 +1489,7 @@ emuxfs_truncate_inner(int root_fd, struct emuxfs_op_update_args *args,
     struct emuxfs_desc *wr_desc, int *err, int lfile_fd, bool *mutated)
 {
 	EMUXFS_TRACE("enter");
-	int	rc;
+	int	rc, subrc;
 	int	fd;
 	uint8_t content_buf[EMUXFS_BLOCK_SIZE];
 	size_t	prewr_sz;
@@ -1527,6 +1559,11 @@ emuxfs_truncate_inner(int root_fd, struct emuxfs_op_update_args *args,
 		}
 	}
 
+	subrc = emuxfs_prepare_data(fd, st, nullptr, wr_desc, err, mutated);
+	if (subrc) {
+		rc = subrc;
+		goto out;
+	}
 	szcase = (prewr_sz > blksz) ? 1 : 0;
 	szcase += (newoff > blksz) ? 2 : 0;
 	/* Creating, deleting or resizing a tree may fail partway through. */
@@ -1720,10 +1757,12 @@ emuxfs_truncate_inner(int root_fd, struct emuxfs_op_update_args *args,
 		exit(-1); /* Unreachable. */
 	}
 
-	if (ftruncate(fd, (off_t)newoff)) {
-		*err = errno;
+	emuxfs_eids_set();
+	subrc = ftruncate(fd, (off_t)newoff);
+	*err = errno;
+	emuxfs_eids_reset();
+	if (subrc)
 		goto out;
-	}
 	*mutated = true;
 
 	wr_desc->size = newoff;
@@ -1755,16 +1794,23 @@ out:
 
 static int
 emuxfs_write_data(int fd, const void *buf, size_t size, size_t offset,
-    int *err, bool *mutated)
+    int *err, bool *mutated, const struct emuxfs_wrctx *wc)
 {
 	ssize_t n;
+	int saved;
 
+	if (wc != nullptr)
+		emuxfs_eids_wrctx_set(wc);
+	else
+		emuxfs_eids_set();
 	n = pwrite(fd, buf, size, (off_t)offset);
+	saved = errno;
+	emuxfs_eids_reset();
 	if (n > 0)
 		*mutated = true;
 	if (n == (ssize_t)size)
 		return 0;
-	*err = n < 0 ? errno : EIO;
+	*err = n < 0 ? saved : EIO;
 	return 1;
 }
 
@@ -1785,7 +1831,7 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
     const struct emuxfs_wrctx *wc, bool *mutated)
 {
 	EMUXFS_TRACE("enter");
-	int	rc;
+	int	rc, subrc;
 	int	fd;
 	uint8_t content_buf[EMUXFS_BLOCK_SIZE];
 	size_t	prewr_sz, wrub, largest_sz;
@@ -1858,6 +1904,11 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
 		}
 	}
 
+	subrc = emuxfs_prepare_data(fd, st, wc, wr_desc, err, mutated);
+	if (subrc) {
+		rc = subrc;
+		goto out;
+	}
 	if (wrub > blksz && wrub > prewr_sz)
 		*mutated = true;
 	if ((prewr_sz <= blksz) && (wrub > blksz)) {
@@ -1868,7 +1919,7 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
 	if (largest_sz <= blksz) {
 		memcpy(&content_buf[newoff], args->buf, args->bufsz);
 		if (emuxfs_write_data(fd, args->buf, args->bufsz, newoff,
-			err, mutated))
+			err, mutated, wc))
 			goto out;
 
 		emuxfs_chk_init(&wr_content_chk, alg);
@@ -1963,7 +2014,7 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
 			}
 
 			if (emuxfs_write_data(fd, content_buf, off, i_offset,
-				err, mutated))
+				err, mutated, wc))
 				goto out;
 
 			emuxfs_chk_init(&wr_content_chk, alg);

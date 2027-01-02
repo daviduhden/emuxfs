@@ -95,6 +95,8 @@ byte-identical before and after), the reproduction of source timestamps by a
 repair, renaming over an existing name, the 512-byte unit of `st_blocks`,
 five repeated mount/unmount cycles, and `version`. A denied truncate
 must preserve both device state records and allow later operations.
+The mode fixture uses a non-executable data file owned by the test
+caller. Check both backing copies after appending and truncating.
 
 A second Perl suite, `test.pl`, is the end-to-end suite ported from the
 original shell tests.  Unlike the integration suite it uses the dedicated

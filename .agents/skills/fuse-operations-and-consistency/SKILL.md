@@ -34,6 +34,9 @@ durable state transition.
 - `emuxfs_eids_set`/`emuxfs_eids_reset` switch to the requesting user for
   syscalls made on its behalf.  Privileged internal work (metadata, lfile,
   state, restore) runs as root.  Never leave the effective uid lowered.
+- Check descriptor identity before applying the non-root data mode policy.
+  Keep both `pwrite` and `ftruncate` under caller credentials, save errno
+  before resetting identity and include a mode change in mutation tracking.
 
 ## Callback inventory
 

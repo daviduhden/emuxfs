@@ -218,7 +218,7 @@ Rationale:
   `faccessat`, `readlinkat`.
 * `wpath` — `openat` for write.
 * `cpath` — `mkdirat`, `unlinkat`, `renameat`, `symlinkat`.
-* `fattr` — `fchmodat`, `utimensat`.
+* `fattr` — `fchmod`, `fchmodat`, `utimensat`.
 * `chown` — `fchownat` with an arbitrary owner, used by `format`, restore and
   the `chown` operation.
 * `id` — `seteuid`/`setegid`/`setgroups`, used by the FUSE callbacks.
@@ -321,6 +321,11 @@ propagating an error to the caller.
 * Timestamps are not checksummed, so timestamp corruption is not detected.
 
 ## Open fallback and remaining path-resolution boundary
+
+Data writes and truncation use the effective caller identity. Before
+an unprivileged data change the daemon removes set-ID bits through the
+verified file descriptor and records the resulting mode in metadata.
+An interrupted mode change counts as a mutation for recovery.
 
 `open` and `opendir` check access with the caller's effective credentials and
 validate metadata and the inode assignment with shallow readback as root.
