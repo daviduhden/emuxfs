@@ -79,7 +79,7 @@ fix the documentation rather than copying the claim.
 | `SECURITY.md` | vulnerability reporting, coordinated disclosure, threat model and sandbox policy |
 | `sandbox.c`, `sandbox.h` | the only `pledge(2)`/`unveil(2)` calls and promises |
 | `fault.c`, `fault.h` | compile-time-gated fault injection |
-| `ds.c`, `ds.h` | non-thread-safe dynamic stack used by walkers |
+| `ds.c`, `ds_malloc.c`, `ds.h` | single-threaded dynamic stack for walkers. Both backends must allow exact fits and preserve the original allocation on failed growth |
 | `tests/unit/` | headless `test_core`, stdckdint conformance and compile-fail |
 | `tests/integration/` | FUSE integration, 32-worker stress, crash/fault suites |
 | `test.pl`, `test.conf.dist` | legacy end-to-end suite using operator paths |

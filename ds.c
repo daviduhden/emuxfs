@@ -54,7 +54,7 @@ static int emuxfs_ds_add_pages(size_t);
  * to the stack's alignment so every returned pointer is suitable for the
  * pointer arrays and structures stored by callers.  If the head block cannot
  * satisfy the request, enough pages are added to restore the historical peak
- * reservation before retrying.  Returns 0 and stores the pointer, or 1 on
+ * reservation in one allocation.  Returns 0 and stores the pointer, or 1 on
  * allocation failure.
  */
 EMUXFS int
@@ -64,20 +64,25 @@ emuxfs_dspush(void **p, size_t sz)
 	struct ds *n;
 	size_t	   s;
 
-	sz = emuxfs_align_up(sz, emuxfs_ds_memalign);
+	if (sz > SIZE_MAX - (emuxfs_ds_memalign - 1))
+		return 1;
+	/* A zero-byte push still needs a poppable address inside the block. */
+	sz = emuxfs_align_up(sz ? sz : 1, emuxfs_ds_memalign);
 	EMUXFS_TRACE("dspush sz=%zu total=%zu max=%zu", sz,
 	    emuxfs_ds_total_pagecount, emuxfs_ds_max_pagecount);
 
 	n = SLIST_FIRST(&emuxfs_ds_head);
-	if (sz >= (size_t)(n->end - n->allocend)) {
-		s = emuxfs_align_up(sz + emuxfs_ds_offset, emuxfs_ds_pagesz) /
-		    emuxfs_ds_pagesz;
+	if (sz > (size_t)(n->end - n->allocend)) {
+		if (sz > SIZE_MAX - emuxfs_ds_offset)
+			return 1;
+		s = sz + emuxfs_ds_offset;
+		s = s / emuxfs_ds_pagesz + (s % emuxfs_ds_pagesz != 0);
 		if (s < (emuxfs_ds_max_pagecount - emuxfs_ds_total_pagecount))
 			s = (emuxfs_ds_max_pagecount -
 			    emuxfs_ds_total_pagecount);
 		if (emuxfs_ds_add_pages(s))
 			return 1;
-		return emuxfs_dspush(p, sz);
+		n = SLIST_FIRST(&emuxfs_ds_head);
 	}
 
 	*p = n->allocend;
@@ -147,6 +152,8 @@ emuxfs_dsgrow(void **p_inout, size_t sz)
 	size_t	   ssz, dsz;
 
 	sp = (uint8_t *)*p_inout;
+	if (sz > SIZE_MAX - (emuxfs_ds_memalign - 1))
+		return 1;
 	sz = emuxfs_align_up(sz, emuxfs_ds_memalign);
 	EMUXFS_TRACE("dsgrow sp=%p sz=%zu", (void *)sp, sz);
 
@@ -159,8 +166,10 @@ emuxfs_dsgrow(void **p_inout, size_t sz)
 		return 1;
 	}
 
-	if (sz >= (size_t)(n->end - n->allocend)) {
+	if (sz > (size_t)(n->end - n->allocend)) {
 		ssz = (size_t)(n->allocend - sp);
+		if (sz > SIZE_MAX - ssz)
+			return 1;
 		dsz = ssz + sz;
 		if (emuxfs_dspush((void **)&dp, dsz))
 			return 1;
@@ -189,6 +198,9 @@ emuxfs_ds_add_pages(size_t pagecount)
 	struct ds *n;
 	size_t	   sz;
 
+	if (pagecount > SIZE_MAX / emuxfs_ds_pagesz - emuxfs_ds_total_pagecount ||
+	    pagecount > (size_t)PTRDIFF_MAX / emuxfs_ds_pagesz)
+		return 1;
 	sz = pagecount * emuxfs_ds_pagesz;
 
 	d = malloc(sz);

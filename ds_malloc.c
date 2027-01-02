@@ -38,8 +38,7 @@ emuxfs_dsfinal(void)
 /*
  * Allocate a prefixed block whose payload has the requested size.  The size
  * is stored in the header so emuxfs_dsgrow() can add bytes rather than
- * replace them.  Allocation failure is fatal, matching the arena-style
- * contract of the main implementation.
+ * replace them.  Preserve the output pointer on failure.
  */
 EMUXFS int
 emuxfs_dspush(void **p_out, size_t s)
@@ -47,10 +46,10 @@ emuxfs_dspush(void **p_out, size_t s)
 	struct emuxfs_ds_hdr *h;
 
 	if (s > SIZE_MAX - EMUXFS_DS_HDR_SIZE)
-		exit(-1);
+		return 1;
 	h = malloc(EMUXFS_DS_HDR_SIZE + s);
 	if (h == nullptr)
-		exit(-1);
+		return 1;
 
 	h->size = s;
 	*p_out = (uint8_t *)h + EMUXFS_DS_HDR_SIZE;
@@ -77,7 +76,7 @@ emuxfs_dspop(void *p)
 /*
  * Grow an allocation by 's' bytes.  The recorded size is the current payload
  * length, so the new header size is old plus requested, not an absolute size.
- * Both overflow and realloc failure are fatal.
+ * Both overflow and realloc failure leave the original block live.
  */
 EMUXFS int
 emuxfs_dsgrow(void **p_inout, size_t s)
@@ -89,12 +88,12 @@ emuxfs_dsgrow(void **p_inout, size_t s)
 		exit(-1); /* Programming error. */
 	h = (struct emuxfs_ds_hdr *)((uint8_t *)*p_inout - EMUXFS_DS_HDR_SIZE);
 	if (s > SIZE_MAX - h->size - EMUXFS_DS_HDR_SIZE)
-		exit(-1);
+		return 1;
 	newsz = h->size + s;
 
 	h = realloc(h, EMUXFS_DS_HDR_SIZE + newsz);
 	if (h == nullptr)
-		exit(-1);
+		return 1;
 
 	h->size = newsz;
 	*p_inout = (uint8_t *)h + EMUXFS_DS_HDR_SIZE;

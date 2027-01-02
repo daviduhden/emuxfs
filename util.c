@@ -713,7 +713,7 @@ emuxfs_pushdir(struct emuxfs_dir *dir_out, int fd, const char *path)
 	EMUXFS_TRACE("pushdir fd=%d path=%s blksz=%zu", fd, path, blksz);
 	if (emuxfs_dspush((void **)&dirbuf, blksz)) {
 		EMUXFS_TRACE("pushdir: dspush dirbuf failed\n");
-		exit(-1);
+		return 1;
 	}
 
 	if ((dirfd = openat(fd, path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)) ==
@@ -742,7 +742,7 @@ emuxfs_pushdir(struct emuxfs_dir *dir_out, int fd, const char *path)
 		    "pushdir: path=%s dirbuf=%p\n", path, (void *)dirbuf);
 		if (emuxfs_dsgrow((void **)&dirbuf, blksz)) {
 			EMUXFS_TRACE("pushdir: dsgrow failed\n");
-			exit(-1);
+			goto fail2;
 		}
 	}
 	if (rdsz == -1)
@@ -750,10 +750,10 @@ emuxfs_pushdir(struct emuxfs_dir *dir_out, int fd, const char *path)
 	if (close(dirfd))
 		exit(-1);
 
-	if (emuxfs_dspush(
-		(void **)&ent_array, ent_count * sizeof(struct dirent *))) {
+	if (ent_count > SIZE_MAX / sizeof(*ent_array) ||
+	    emuxfs_dspush((void **)&ent_array, ent_count * sizeof(*ent_array))) {
 		EMUXFS_TRACE("pushdir: dspush ent_array failed\n");
-		exit(-1);
+		goto fail;
 	}
 
 	for (i = 0, j = 0; i < rdend; i += dirent->d_reclen) {

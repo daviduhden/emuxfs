@@ -1003,8 +1003,24 @@ test_dynamic_stack(void)
 {
 	uint8_t *p, *q, *r;
 	size_t	 i, j, oldsz;
+	long	 pagesz;
 
 	p = q = r = nullptr;
+	pagesz = sysconf(_SC_PAGESIZE);
+	if (pagesz <= 128)
+		exit(-1);
+	/* Exercise aligned payloads around a page, independent of header size. */
+	for (i = 128; i > 0; i -= sizeof(uint64_t)) {
+		oldsz = (size_t)pagesz - i;
+		if (emuxfs_dspush((void **)&p, oldsz))
+			exit(-1);
+		p[oldsz - 1] = 42;
+		CHECK(emuxfs_dsgrow((void **)&p, SIZE_MAX) != 0);
+		CHECK(p[oldsz - 1] == 42);
+		if (emuxfs_dspop(p))
+			exit(-1);
+	}
+	CHECK(emuxfs_dspush((void **)&p, SIZE_MAX) != 0);
 	if (emuxfs_dspush((void **)&p, 64))
 		exit(-1);
 	for (i = 0; i < 64; ++i)
@@ -1059,6 +1075,7 @@ main(int, char *[])
 		fprintf(stderr, "[%s]\n", #fn);                                \
 		fn();                                                          \
 	} while (0)
+	RUN(test_dynamic_stack);
 	RUN(test_checksums);
 	RUN(test_meta_size_and_align);
 	RUN(test_desc_meta);
@@ -1072,7 +1089,6 @@ main(int, char *[])
 	RUN(test_assign_crosscheck);
 	RUN(test_hardlink_predicate);
 	RUN(test_recovery_ambiguity);
-	RUN(test_dynamic_stack);
 #undef RUN
 
 	sandbox_destroy();

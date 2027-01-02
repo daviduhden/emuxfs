@@ -34,6 +34,8 @@ make unittest
 `tests/unit/test_core.c` links everything except the FUSE frontend and the
 program entry point.  It covers:
 
+* dynamic stack page boundaries, additive growth and retained data after
+  rejected growth, with both allocation backends;
 * CRC32/MD5/SHA-1 known-answer vectors and stored byte order;
 * metadata entry size and alignment for each algorithm;
 * metadata checksum determinism and sensitivity to owner, mode, size and

@@ -91,6 +91,10 @@ Per-operation deviations that are intentional:
 
 ## Read path
 
+- Directory walkers must accept exact-fit stack allocations. Check size
+  rounding before allocating, reserve at most one new block per push and
+  unwind the open directory and prior allocations on growth failure.
+  Keep the arena and malloc backends consistent in `test_dynamic_stack`.
 - `emuxfs_op_read` validates the metadata checksum and, for the requested
   range, the content checksum.  A large file verifies only the leaves covering
   that range; `audit`/`readback`/restore verify the full tree.
