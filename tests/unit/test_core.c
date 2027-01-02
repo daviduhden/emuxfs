@@ -1114,6 +1114,18 @@ test_dynamic_stack(void)
 		exit(-1);
 }
 
+static void
+test_permission_modes(void)
+{
+	CHECK(emuxfs_chmod_supported(S_IFREG | 0640));
+	CHECK(!emuxfs_chmod_supported(S_IFDIR | 01777));
+	CHECK(!emuxfs_chmod_supported(S_IFREG | 04600));
+	CHECK(!emuxfs_chmod_supported(S_IFREG | 02600));
+	CHECK(emuxfs_data_permissions(S_IFREG | 06600, 0) == 06600);
+	CHECK(emuxfs_data_permissions(S_IFREG | 06600, 10) == 0600);
+	CHECK(emuxfs_data_permissions(S_IFREG | 0640, 10) == 0640);
+}
+
 /* pledge(2) masks sticky bits on chmod. Model existing directory metadata. */
 static void
 test_sticky_rename(void)
@@ -1172,6 +1184,7 @@ main(int, char *[])
 	} while (0)
 	RUN(test_dynamic_stack);
 	RUN(test_verified_range);
+	RUN(test_permission_modes);
 	RUN(test_sticky_rename);
 	RUN(test_update_limits);
 	RUN(test_checksums);

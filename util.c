@@ -1280,7 +1280,8 @@ emuxfs_restore_reg(dind ddev_index, dind sdev_index, const char *path, int sfd,
 	alg = sdev->conf.chk_alg_type;
 	chksz = emuxfs_chk_size(alg);
 	eno = expected->header.eno;
-	if (sst->st_size < 0)
+	/* Refuse an unrepresentable source before touching the destination. */
+	if (sst->st_size < 0 || !emuxfs_chmod_supported(sst->st_mode))
 		goto out;
 	content_sz = (size_t)sst->st_size;
 
@@ -2257,6 +2258,19 @@ emuxfs_is_hardlink(const struct stat *st)
 {
 	EMUXFS_TRACE("enter");
 	return S_ISREG(st->st_mode) && (st->st_nlink > 1);
+}
+
+/* OpenBSD masks these permissions on chmod even with fattr and chown. */
+EMUXFS bool
+emuxfs_chmod_supported(mode_t mode)
+{
+	return (mode & (S_ISUID | S_ISGID | S_ISTXT)) == 0;
+}
+
+EMUXFS mode_t
+emuxfs_data_permissions(mode_t mode, uid_t caller)
+{
+	return mode & (caller == 0 ? 07777 : 01777);
 }
 
 /* A sticky parent protects each existing name on either side of a rename. */

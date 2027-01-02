@@ -94,6 +94,9 @@ For rename, cover the source and destination independently. UFS checks
 write access on both directories for a replacement. Test a read-only
 destination followed by a permitted replacement. Check sticky ownership
 with synthetic stat values because pledge masks sticky bits on chmod.
+Use ordinary modes for integration restore fixtures. Reject unsupported
+special bits before changing the destination. Check the set-ID policy in
+`test_permission_modes` without relaxing the sandbox.
 
 | suite | command | requirements and behavior |
 |-------|---------|---------------------------|

@@ -1452,6 +1452,7 @@ emuxfs_prepare_data(int fd, const struct stat *before,
 {
 	struct stat st;
 	uid_t uid = wc ? wc->user : fuse_get_context()->uid;
+	mode_t permissions;
 
 	if (fstat(fd, &st) || !S_ISREG(st.st_mode) ||
 	    st.st_dev != before->st_dev || st.st_ino != before->st_ino ||
@@ -1459,14 +1460,19 @@ emuxfs_prepare_data(int fd, const struct stat *before,
 	    st.st_mode != before->st_mode || st.st_size != before->st_size ||
 	    emuxfs_is_hardlink(&st))
 		return EMUXFS_ECHK;
-	if (uid == 0 || !(st.st_mode & (S_ISUID | S_ISGID)))
+	permissions = emuxfs_data_permissions(st.st_mode, uid);
+	if (permissions == (st.st_mode & 07777))
 		return 0;
-	if (fchmod(fd, st.st_mode & 01777)) {
+	if (!emuxfs_chmod_supported(permissions)) {
+		*err = EOPNOTSUPP;
+		return EMUXFS_EFS;
+	}
+	if (fchmod(fd, permissions)) {
 		*err = errno;
 		return EMUXFS_EFS;
 	}
 	*mutated = true;
-	if (fstat(fd, &st) || (st.st_mode & (S_ISUID | S_ISGID)))
+	if (fstat(fd, &st) || (st.st_mode & 07777) != permissions)
 		return EMUXFS_ECHK;
 	desc->mode = st.st_mode;
 	return 0;
@@ -2757,9 +2763,11 @@ emuxfs_chmod(const char *path, mode_t mode)
 	if (emuxfs_path_sanitize(&path))
 		return -EIO;
 
+	if (!emuxfs_chmod_supported(mode))
+		return -EOPNOTSUPP;
 	args.type = EMUXFS_UT_CHMOD;
 	args.path = path;
-	args.mode = mode;
+	args.mode = mode & 0777;
 	args.wc = nullptr;
 
 	return emuxfs_op_update(&args);

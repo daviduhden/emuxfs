@@ -335,6 +335,9 @@ Data writes and truncation use the effective caller identity. Before
 an unprivileged data change the daemon removes set-ID bits through the
 verified file descriptor and records the resulting mode in metadata.
 An interrupted mode change counts as a mutation for recovery.
+OpenBSD masks set-ID and sticky bits during pledged chmod calls. The
+mount rejects attempts to install these bits. Regular file restore refuses
+a source requiring them before changing the destination file.
 
 `open` and `opendir` check access with the caller's effective credentials and
 validate metadata and the inode assignment with shallow readback as root.

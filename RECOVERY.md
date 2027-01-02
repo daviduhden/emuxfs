@@ -233,6 +233,9 @@ durability.  Recovery therefore relies on the `fsync` ordering above, not on
 A regular file undergoing restore can temporarily have mode zero. Restore
 sets this mode on a pinned destination before truncating it. Once the copy
 is complete, it sets the source owner and group, then the final mode.
+If the source requires set-ID or sticky bits, the pledged process cannot
+reproduce its mode and refuses to replace the regular file. Preserve the
+source and resolve the mode requirement before retrying.
 An interrupted restore can leave a restricted, incomplete copy. Follow the
 normal dirty-device recovery procedure and preserve the verified source.
 

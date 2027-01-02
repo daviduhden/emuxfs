@@ -308,6 +308,13 @@ To minimize this dedicate whole filesystems to the
 .Nm
 array.
 .Pp
+The pledged daemon cannot install set-user-ID, set-group-ID or sticky
+bits with
+.Xr chmod 2 .
+Requests to set these bits through the mount fail with
+.Er EOPNOTSUPP .
+Regular file recovery refuses a source mode it cannot reproduce.
+.Pp
 One write or truncate may introduce at most 256 MiB of space between
 the previous end of file and the requested offset.
 Larger gaps fail with

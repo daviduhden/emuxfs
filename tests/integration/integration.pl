@@ -820,9 +820,11 @@ sub data_update_modes {
     print {$fh} "test data\n";
     close($fh) or die "close mode fixture: $!";
     chown( 65534, 65534, "$mp/$name" ) or die "chown mode fixture: $!";
+    # The pledged daemon cannot install special bits. Check refusal and
+    # then perform both operations with ordinary owner-only permissions.
+    chmod( 0600, "$mp/$name" ) or die "chmod mode fixture: $!";
+    fail("special mode reported as installed") if chmod( 06600, "$mp/$name" );
     for my $action (qw(append truncate)) {
-        # A non-executable data file owned only by the test caller.
-        chmod( 06600, "$mp/$name" ) or die "chmod mode fixture: $!";
         my $pid = fork();
         die "fork mode check: $!" unless defined $pid;
         if ( $pid == 0 ) {
@@ -855,7 +857,7 @@ sub heal_timestamps {
         print {$sfh} "stamped\n";
         close($sfh) or fail("create stamp: $!");
         chown( 65534, 65534, "$mp/stamp" ) or die "chown stamp: $!";
-        chmod( 06600, "$mp/stamp" ) or die "chmod stamp: $!";
+        chmod( 0640, "$mp/stamp" ) or die "chmod stamp: $!";
         run("sync");
         must_run( "set stamp time",
             "touch", "-t", "202001020304.05", "$mp/stamp" );
@@ -872,7 +874,7 @@ sub heal_timestamps {
         fail("healed mtime not reproduced") if $got[9] != $ref[9];
         fail("healed owner or mode not reproduced")
           unless $got[4] == 65534 && $got[5] == 65534 &&
-          ( $got[2] & 07777 ) == 06600;
+          ( $got[2] & 07777 ) == 0640;
     }
     return;
 }
