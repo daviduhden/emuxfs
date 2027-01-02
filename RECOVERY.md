@@ -59,7 +59,9 @@ leaves repairs to the normal recovery commands.
   `src` device(s).  This is the explicit, administrator-directed recovery
   path when sequence numbers do not agree, when replacing a dead device, or
   when copies diverge.  The destination may be an empty directory (it will be
-  formatted) or an existing device.
+  formatted) or an existing device. Supply separate, non-overlapping
+  directories. Sync resolves aliases and checks directory identities
+  before rebuilding. Keep those directories stable throughout recovery.
 * `emuxfs mount [-f] mp dir...` — mounts the array.  `-f` only keeps the
   process in the FUSE foreground; it is **not** a force-mount of an
   inconsistent array and it does not bypass the clean-state check.  A device

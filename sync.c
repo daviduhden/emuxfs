@@ -10,6 +10,8 @@
  */
 
 // clang-format off
+#include <sys/stat.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -22,6 +24,12 @@ emuxfs_sync_usage(void)
 {
 	EMUXFS_TRACE("enter");
 	dprintf(2, "usage: emuxfs sync destination source ...\n");
+}
+
+static bool
+emuxfs_sync_same_root(const struct stat *a, const struct stat *b)
+{
+	return a->st_dev == b->st_dev && a->st_ino == b->st_ino;
 }
 
 /*
@@ -43,14 +51,19 @@ emuxfs_sync_main(int argc, char *argv[])
 	size_t			 chksz, metasz;
 	time_t			 seq_zero_time;
 	const uint8_t		*array_uuid;
+	struct stat		 roots[EMUXFS_DEV_COUNT_MAX], actual;
 
 	static const dind ddev_index = 0, sdev_index = 1;
 
-	if (emuxfs_parse_args(argc, argv, 1)) {
+	if (emuxfs_parse_args(argc, argv, 1) || emuxfs_cmdline.dev_count < 2) {
 		emuxfs_sync_usage();
 		exit(1);
 	}
 
+	if (emuxfs_paths_absolutize(&emuxfs_cmdline, false)) {
+		dprintf(2, "Sync requires separate, non-overlapping directories.\n");
+		return 1;
+	}
 	if (emuxfs_sandbox_unveil_mirrors(&emuxfs_cmdline))
 		exit(1);
 	if (emuxfs_sandbox_unveil_lock())
@@ -58,6 +71,15 @@ emuxfs_sync_main(int argc, char *argv[])
 	if (emuxfs_sandbox_pledge(EMUXFS_PLEDGE_SYNC))
 		exit(1);
 
+	/* Reject aliases before opening any state database for writing. */
+	for (dind i = 0; i < emuxfs_cmdline.dev_count; ++i) {
+		if (stat(emuxfs_cmdline.dev_paths[i], &roots[i]) ||
+		    !S_ISDIR(roots[i].st_mode) ||
+		    (i != 0 && emuxfs_sync_same_root(&roots[0], &roots[i]))) {
+			dprintf(2, "Invalid or shared sync directory.\n");
+			return 1;
+		}
+	}
 	if (emuxfs_init(1, 1))
 		exit(-1);
 
@@ -83,7 +105,9 @@ emuxfs_sync_main(int argc, char *argv[])
 		struct emuxfs_dev *tmp;
 
 		for (si = 1; si < emuxfs_dev_count(); ++si) {
-			if (emuxfs_dev_get(&tmp, si, 0)) {
+			if (emuxfs_dev_get(&tmp, si, 0) ||
+			    fstat(tmp->root_fd, &actual) ||
+			    !emuxfs_sync_same_root(&roots[si], &actual)) {
 				dprintf(2,
 				    "Error: source device %lu is not "
 				    "usable.\n",
@@ -120,6 +144,12 @@ emuxfs_sync_main(int argc, char *argv[])
 
 	if (emuxfs_dev_mount(ddev_index, 1))
 		exit(-1);
+	if (fstat(ddev->root_fd, &actual) ||
+	    !emuxfs_sync_same_root(&roots[0], &actual)) {
+		dprintf(2, "Sync destination changed.\n");
+		emuxfs_final();
+		return 1;
+	}
 
 	if (emuxfs_state_restore_only_set(ddev_index))
 		exit(-1);

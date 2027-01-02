@@ -85,7 +85,8 @@ rmdir, chmod, boundary sizes (0, 1, 4095, 4096, 4097, 8191, 8192, 8193,
 tree, unusual but valid names, the refusal of a second mount of an
 already-mounted array, unmount/remount, self-healing from content
 corruption, a deleted node and a corrupt symlink, `audit`, `heal`, `sync` to
-a replacement device, the refusal of hard links (both through the filesystem
+a replacement device, refusal of sync aliases without changing private
+files, the refusal of hard links (both through the filesystem
 and as a direct modification detected by `audit`), the read-only property of
 `audit` (`muxfs.conf`, `state.db`, `meta.db` and `assign.db` are
 byte-identical before and after), the reproduction of source timestamps by a

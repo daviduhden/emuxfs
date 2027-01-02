@@ -128,7 +128,9 @@ durability.
 5. **Interrupted rename?**  A node may be in `.muxfs/rename.tmp`; `sync`
    removes it while rebuilding.  Do not rename manually inside `.muxfs`.
 
-`sync` requires its sources to share sequence and epoch, then tries usable
+`sync` requires disjoint device roots before opening state. Compare their
+identities with the pinned descriptors before allowing restoration.
+It requires its sources to share sequence and epoch, then tries usable
 sources in index order. It bypasses the ambiguity check because the operator
 designated the recovery history, then
 writes a fresh `working = 0`, `restoring = 0`, `seq = source.seq` record.  It

@@ -89,6 +89,10 @@ proposal and migration protocol are in `ON_DISK_FORMAT.md`; version 2 is
 
 ## Validation
 
+When reviewing sync, reject a source that aliases the destination
+before opening any database. Verify unchanged private files on rejection
+and preserve the independent source revision checks.
+
 Run only in an environment where you are allowed to build and test.  Record
 what was actually run; a static reading is not a compatibility test.
 

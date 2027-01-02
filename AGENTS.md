@@ -62,7 +62,7 @@ fix the documentation rather than copying the claim.
 | path | responsibility |
 |------|----------------|
 | `emuxfs.c` | CLI dispatch, `version` |
-| `mount.c` | FUSE lifecycle, canonical paths, mount topology, sandbox setup |
+| `mount.c` | FUSE lifecycle and sandbox setup. Mount and sync share canonical, disjoint root checks in `util.c` |
 | `ops.c` | `struct fuse_operations`, write/read transactions, credentials |
 | `util.c` | readback, restore primitives, restore queue drain, path helpers |
 | `desc.c` | metadata descriptions and metadata/content checksums |

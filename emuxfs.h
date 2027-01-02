@@ -373,6 +373,7 @@ struct emuxfs_args {
 	bool   readonly;
 };
 extern struct emuxfs_args emuxfs_cmdline;
+[[nodiscard]] EMUXFS int emuxfs_paths_absolutize(struct emuxfs_args *, bool);
 EMUXFS int		  emuxfs_parse_args(int, char **, int);
 EMUXFS int		  emuxfs_existsat(bool *, int, const char *);
 EMUXFS int		  emuxfs_removeat(int, const char *);

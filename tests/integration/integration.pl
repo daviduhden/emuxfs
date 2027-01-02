@@ -968,6 +968,15 @@ sub sync_source_revisions {
         $older, $newer, $peer, $dest ) or return;
     my @private = qw(muxfs.conf state.db meta.db assign.db);
     my %before = map { $_ => slurp("$dest/.muxfs/$_") } @private;
+    for my $alias ( $dest, "$dest/.", "$base/peer/../dest" ) {
+        fail("sync accepted its own destination as a source")
+          if run( $EMUXFS, "sync", $dest, $older, $alias ) == 0;
+        for my $name (@private) {
+            fail("rejected alias changed destination $name")
+              unless defined( $before{$name} ) &&
+              ( slurp("$dest/.muxfs/$name") // q{} ) eq $before{$name};
+        }
+    }
     ( $dev_a, $dev_b, $mp ) = ( $newer, $peer, "$base/mp" );
     if ( !mount_array() ) {
         exit 1; # Keep current globals for safe daemon cleanup.

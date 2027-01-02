@@ -148,6 +148,11 @@ arrays.  See ON_DISK_FORMAT.md for the proposed byte layout.
 
 ## Sync source revision preflight
 
+Sync requires separate canonical device roots. Equal and nested roots
+are rejected before opening the array. Aliases cannot turn a source
+into the destination. The recorded directory identities must match the
+opened descriptors before restoration.
+
 When `sync destination source ...` has multiple sources, all sources must
 have equal `seq` and `seq_zero_time` before the destination is opened or
 formatted. The destination is excluded from this comparison because recovering

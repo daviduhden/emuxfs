@@ -249,9 +249,11 @@ last one, `unveil(NULL, NULL)` locks the policy.  The result:
   created, renamed or removed.
 * Nothing else is unveiled.  The FUSE device and the mount point are opened
   by `fuse_setup()` before the lock, so they do not need to remain visible.
-* `mount` canonicalises the mount point and every array directory (with
-  `realpath(3)`) before the sandbox is configured.  `format`, `audit`, `heal`
-  and `sync` unveil the paths as given.  A topology in which the mount point
+* `mount` and `sync` canonicalise the array directories with `realpath(3)`
+  before sandbox setup. Mount also resolves the mount point. Sync compares
+  directory identities before opening the array and rechecks the pinned
+  roots before recovery. `format`, `audit` and `heal` unveil paths as given.
+  A topology in which the mount point
   and a mirror directory contain one another, or in which two mirror
   directories contain one another, is refused (see below): otherwise the
   serving process could traverse the mount it is serving and deadlock, and

@@ -65,9 +65,10 @@ pending operation.  Every promise must still be tied to a concrete operation.
 ## Unveil and topology
 
 - Each array directory is unveiled with `rwc`; nothing else is unveiled.
-- `mount` canonicalises the mount point and every device with `realpath(3)`
-  before configuring the sandbox.  `format`, `audit`, `heal` and `sync`
-  unveil the paths as given.
+- `mount` and `sync` resolve device paths with `realpath(3)` before sandbox
+  setup and reject overlapping roots. Mount also resolves the mount point.
+  Sync rechecks directory identities after opening. `format`, `audit`
+  and `heal` unveil the paths as given.
 - `mount` refuses a mount point that contains or is contained in a device,
   and refuses devices that contain one another.  `format` requires empty,
   non-overlapping directories.
