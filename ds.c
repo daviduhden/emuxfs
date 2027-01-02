@@ -1,18 +1,10 @@
 /* ds.c */
 
 /*
- * This implemenation of the dynamic stack uses a singly-linked list of heap
- * allocations, for which the size of each node is quantized to an integer
- * multiple of the system's native page size.  To minimize the number of calls
- * to malloc(3) and free(3) this implemenation tracks the maximum total number
- * of bytes allocated since initialization, and upon allocation it requests
- * enough memory to bring the total reserved memory back up to the current
- * maximum total.  It is expected that the reserved size of this dynamic stack
- * will settle quickly to a fixed size, at which point no further malloc(3) or
- * free(3) calls will be necessary until finalization.  It is also expected
- * that most if not all allocations will settle to being provided from a single
- * contiguous region of memory, with address order corresponding to temporal
- * order of allocation, which should be relatively cache coherent.
+ * The dynamic stack uses page-sized multiples of heap storage.  Keep the
+ * base page when the stack empties.  Later pushes allocate enough space
+ * for the current request, so unwinding never has to allocate memory or
+ * restore a previous peak.
  */
 
 // clang-format off
@@ -34,7 +26,6 @@ static size_t emuxfs_ds_offset;
 static size_t emuxfs_ds_pagesz;
 static size_t emuxfs_ds_total_pagecount;
 static size_t emuxfs_ds_total_allocated;
-static size_t emuxfs_ds_max_pagecount;
 
 static SLIST_HEAD(dshead, ds) emuxfs_ds_head;
 
@@ -53,8 +44,8 @@ static int emuxfs_ds_add_pages(size_t);
  * Reserve 'sz' bytes from the current allocation block.  Sizes are rounded up
  * to the stack's alignment so every returned pointer is suitable for the
  * pointer arrays and structures stored by callers.  If the head block cannot
- * satisfy the request, enough pages are added to restore the historical peak
- * reservation in one allocation.  Returns 0 and stores the pointer, or 1 on
+ * satisfy the request, enough pages are added in one allocation to fit the
+ * aligned payload and its header.  Returns 0 and stores the pointer, or 1 on
  * allocation failure.
  */
 EMUXFS int
@@ -68,8 +59,7 @@ emuxfs_dspush(void **p, size_t sz)
 		return 1;
 	/* A zero-byte push still needs a poppable address inside the block. */
 	sz = emuxfs_align_up(sz ? sz : 1, emuxfs_ds_memalign);
-	EMUXFS_TRACE("dspush sz=%zu total=%zu max=%zu", sz,
-	    emuxfs_ds_total_pagecount, emuxfs_ds_max_pagecount);
+	EMUXFS_TRACE("dspush sz=%zu total=%zu", sz, emuxfs_ds_total_pagecount);
 
 	n = SLIST_FIRST(&emuxfs_ds_head);
 	if (sz > (size_t)(n->end - n->allocend)) {
@@ -77,9 +67,6 @@ emuxfs_dspush(void **p, size_t sz)
 			return 1;
 		s = sz + emuxfs_ds_offset;
 		s = s / emuxfs_ds_pagesz + (s % emuxfs_ds_pagesz != 0);
-		if (s < (emuxfs_ds_max_pagecount - emuxfs_ds_total_pagecount))
-			s = (emuxfs_ds_max_pagecount -
-			    emuxfs_ds_total_pagecount);
 		if (emuxfs_ds_add_pages(s))
 			return 1;
 		n = SLIST_FIRST(&emuxfs_ds_head);
@@ -122,14 +109,10 @@ emuxfs_dspop(void *p)
 			emuxfs_ds_total_allocated -=
 			    (size_t)(n->allocend - (uint8_t *)p);
 			n->allocend = p;
-			if ((emuxfs_ds_total_allocated == 0) &&
-			    (emuxfs_ds_total_pagecount <
-				emuxfs_ds_max_pagecount)) {
+			while (emuxfs_ds_total_allocated == 0 &&
+			    SLIST_NEXT(n, ent) != nullptr) {
 				emuxfs_ds_free_head(n);
-				if (emuxfs_ds_add_pages(
-					emuxfs_ds_max_pagecount -
-					emuxfs_ds_total_pagecount))
-					return 1;
+				n = SLIST_FIRST(&emuxfs_ds_head);
 			}
 			return 0;
 		}
@@ -187,8 +170,7 @@ emuxfs_dsgrow(void **p_inout, size_t sz)
 /*
  * Allocate a page-quantized block and push it onto the stack.  The block
  * header and the first allocation share the same mapping, with the header
- * size rounded up to preserve alignment.  Updates the high-water mark used by
- * later push operations.
+ * size rounded up to preserve alignment.
  */
 static int
 emuxfs_ds_add_pages(size_t pagecount)
@@ -213,8 +195,6 @@ emuxfs_ds_add_pages(size_t pagecount)
 
 	SLIST_INSERT_HEAD(&emuxfs_ds_head, n, ent);
 	emuxfs_ds_total_pagecount += pagecount;
-	if (emuxfs_ds_total_pagecount > emuxfs_ds_max_pagecount)
-		emuxfs_ds_max_pagecount = emuxfs_ds_total_pagecount;
 
 	return 0;
 }
@@ -251,9 +231,7 @@ emuxfs_dsinit(void)
 }
 
 /*
- * Release every block without resetting the cached high-water mark.  The
- * process is exiting, so the reservation statistics are intentionally left
- * intact.
+ * Release every block at process exit.
  */
 EMUXFS int
 emuxfs_dsfinal(void)

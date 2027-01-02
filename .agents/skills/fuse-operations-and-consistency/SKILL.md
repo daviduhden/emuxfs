@@ -100,6 +100,7 @@ Per-operation deviations that are intentional:
 - Directory walkers must accept exact-fit stack allocations. Check size
   rounding before allocating, reserve at most one new block per push and
   unwind the open directory and prior allocations on growth failure.
+  Popping must release storage without allocating a peak-sized replacement.
   Keep the arena and malloc backends consistent in `test_dynamic_stack`.
 - `emuxfs_op_read` validates the metadata checksum and, for the requested
   range, the content checksum. A large file verifies the requested leaves,

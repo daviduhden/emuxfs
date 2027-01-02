@@ -1107,6 +1107,19 @@ test_dynamic_stack(void)
 	if (emuxfs_dspop(p))
 		exit(-1);
 
+	/* Moving the only allocation leaves an empty block behind. */
+	for (i = 0; i < 3; ++i) {
+		if (emuxfs_dspush((void **)&p, 16))
+			exit(-1);
+		p[0] = 17;
+		if (emuxfs_dsgrow((void **)&p, (size_t)pagesz * 2))
+			exit(-1);
+		CHECK(p[0] == 17);
+		p[(size_t)pagesz * 2 + 15] = 42;
+		if (emuxfs_dspop(p))
+			exit(-1);
+	}
+
 	/* Two live allocations must pop in reverse order. */
 	if (emuxfs_dspush((void **)&q, 32) || emuxfs_dspush((void **)&r, 32))
 		exit(-1);
