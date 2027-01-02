@@ -103,6 +103,9 @@ requires `MF_ASSIGNED`; do not remove that check.
   automatically; `heal` fails and `sync` is the explicit override.
 - `sync` sets restore-only mode, which bypasses the ambiguity check because
   the operator designates the source.  Do not bypass it in `heal`.
+- Regular-file restore validates both descriptors, copies under mode zero,
+  applies ownership before the final mode and checks both before committing
+  the metadata. Preserve the hard-link and source-alias refusals.
 
 ## Validation
 

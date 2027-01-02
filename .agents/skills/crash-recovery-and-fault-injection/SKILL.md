@@ -186,6 +186,9 @@ ambiguous; zero means the destination was rebuilt.
 - Treating a zero exit from an old `sync` as proof of success.  The current
   code propagates restore failure; keep it that way.
 - Claiming power-loss safety from process-crash fault injection.
+- Treating mode zero as proof of corruption or as a request to change
+  permissions manually. An interrupted regular-file restore can leave this
+  mode while the device is dirty. Follow the usual recovery protocol.
 
 
 ## Maintenance & Continuous Learning

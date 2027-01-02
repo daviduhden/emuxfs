@@ -223,7 +223,13 @@ has reached stable storage: only the preceding `fsync` calls address
 durability.  Recovery therefore relies on the `fsync` ordering above, not on
 `readback`.
 
-## Timestamps on restore
+## Modes and timestamps on restore
+
+A regular file undergoing restore can temporarily have mode zero. Restore
+sets this mode on a pinned destination before truncating it. Once the copy
+is complete, it sets the source owner and group, then the final mode.
+An interrupted restore can leave a restricted, incomplete copy. Follow the
+normal dirty-device recovery procedure and preserve the verified source.
 
 Format version 1 does not checksum timestamps, but a restore still copies them
 as far as possible: regular files and directories are restored with

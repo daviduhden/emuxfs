@@ -287,11 +287,14 @@ resulting deadlock or recursion would be silent and hard to diagnose.
   checked.  Long-lived descriptors use `O_CLOEXEC`.
 * A user-visible open with `O_TRUNC` is turned into the normal truncate
   operation before the file is opened, so the truncation updates `meta.db` and
-  the content checksum.  The restore path is the one deliberate exception: it
-  opens the destination with `O_TRUNC` and then immediately rewrites metadata,
-  assignment and the content checksum.  `opendir` does not accept write flags.
+  the content checksum.  `opendir` does not accept write flags.
 * Restoring a regular file refuses to follow a symlink (`O_NOFOLLOW`) and
-  removes a pre-existing node of the wrong type first.  Reads and large-file
+  removes a pre-existing node of the wrong type first. An existing regular
+  destination must match its pinned descriptor. New files use exclusive
+  creation. Restore applies mode zero before truncating and copying, then
+  installs the source owner and final mode in that order. This relies on
+  exclusive access to the backing directories, including open descriptors.
+  Reads and large-file
   checksum-tree opens also use `O_NOFOLLOW`.
 
 ## Logging

@@ -40,9 +40,9 @@ fix the documentation rather than copying the claim.
    `emuxfs_path_sanitize`; operations use `*at()` against pinned descriptors;
    private objects use `O_NOFOLLOW` and long-lived descriptors use
    `O_CLOEXEC`.  A user-visible `O_TRUNC` is converted into the normal
-   truncate operation, never passed through to the backing file; the restore
-   path is the only exception and immediately rewrites metadata, assignment
-   and checksums.
+   truncate operation. Regular-file restore pins the destination, sets
+   mode zero before truncating, copies the data and installs the source
+   owner before the final mode.
 6. **Hard links are unsupported.**  Two names for one inode would share one
    metadata slot and one `eno`.  Refuse them with `EOPNOTSUPP` in create,
    delete, update, rename and restore paths.

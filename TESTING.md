@@ -86,7 +86,8 @@ rmdir, chmod, boundary sizes (0, 1, 4095, 4096, 4097, 8191, 8192, 8193,
 65537), a deep
 tree, unusual but valid names, the refusal of a second mount of an
 already-mounted array, unmount/remount, self-healing from content
-corruption, a deleted node and a corrupt symlink, `audit`, `heal`, `sync` to
+corruption (including restoration of owner, group, mode and timestamp),
+a deleted node and a corrupt symlink, `audit`, `heal`, `sync` to
 a replacement device, refusal of sync aliases without changing private
 files, the refusal of hard links (both through the filesystem
 and as a direct modification detected by `audit`), the read-only property of

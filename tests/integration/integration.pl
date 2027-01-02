@@ -785,6 +785,8 @@ sub heal_timestamps {
         open( my $sfh, ">", "$mp/stamp" ) or fail("create stamp: $!");
         print {$sfh} "stamped\n";
         close($sfh) or fail("create stamp: $!");
+        chown( 65534, 65534, "$mp/stamp" ) or die "chown stamp: $!";
+        chmod( 06600, "$mp/stamp" ) or die "chmod stamp: $!";
         run("sync");
         must_run( "set stamp time",
             "touch", "-t", "202001020304.05", "$mp/stamp" );
@@ -799,6 +801,9 @@ sub heal_timestamps {
         my @got = stat("$dev_a/stamp");
         fail("cannot stat healed stamp") unless @got;
         fail("healed mtime not reproduced") if $got[9] != $ref[9];
+        fail("healed owner or mode not reproduced")
+          unless $got[4] == 65534 && $got[5] == 65534 &&
+          ( $got[2] & 07777 ) == 06600;
     }
     return;
 }

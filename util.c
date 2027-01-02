@@ -1244,7 +1244,8 @@ out:
  * Restore one regular file from a source device.  The source is revalidated
  * with the expected metadata, hard links are refused, and any non-regular
  * destination node is removed first so O_NOFOLLOW cannot be redirected by a
- * stale symlink.  Content is copied before ownership/mode, then the
+ * stale symlink.  The pinned destination is inaccessible by mode during
+ * copy.  Install the source owner before the final mode, then the
  * large-file checksum tree is copied and fsynced.  Metadata and assignment
  * are written only after the content and tree are durable.
  */
@@ -1260,12 +1261,12 @@ emuxfs_restore_reg(dind ddev_index, dind sdev_index, const char *path, int sfd,
 	uint64_t		 eno;
 	size_t			 content_sz;
 	int			 dfd;
-	struct stat		 dst;
+	struct stat		 dst, pinned;
 	ino_t			 dino;
 	struct emuxfs_assign	 assign;
 	struct stat		 slfile_st;
 	int			 dlfd, slfd;
-	bool			 exists;
+	bool			 exists, replace = false;
 
 	rc = 1;
 	dfd = -1;
@@ -1292,7 +1293,12 @@ emuxfs_restore_reg(dind ddev_index, dind sdev_index, const char *path, int sfd,
 	 * file would silently break the relationship.  Refusing is safer than
 	 * destroying a link.
 	 */
-	if (emuxfs_is_hardlink(sst)) {
+	if (fstat(sfd, &pinned) || !S_ISREG(pinned.st_mode) ||
+	    pinned.st_dev != sst->st_dev || pinned.st_ino != sst->st_ino ||
+	    pinned.st_size != sst->st_size || pinned.st_mode != sst->st_mode ||
+	    pinned.st_uid != sst->st_uid || pinned.st_gid != sst->st_gid)
+		goto out;
+	if (emuxfs_is_hardlink(sst) || emuxfs_is_hardlink(&pinned)) {
 		emuxfs_alert("Refusing to restore hard link: %lu:/%s\n",
 		    (dind)sdev_index, path);
 		goto out;
@@ -1310,21 +1316,25 @@ emuxfs_restore_reg(dind ddev_index, dind sdev_index, const char *path, int sfd,
 			    (dind)ddev_index, path);
 			goto out;
 		}
-		if (!S_ISREG(dst.st_mode)) {
-			if (emuxfs_removeat(ddev->root_fd, path))
-				goto out;
-		}
-	}
-
-	if ((dfd = openat(ddev->root_fd, path,
-		 O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC,
-		 sst->st_mode)) == -1)
-		goto out;
-	if (emuxfs_copy_reg(dfd, sfd, content_sz))
+		if (S_ISREG(dst.st_mode))
+			replace = true;
+		else if (emuxfs_removeat(ddev->root_fd, path))
+			goto out;
+	} else if (errno != ENOENT)
 		goto out;
 
-	/* chmod before chown (chown may clear setuid/setgid). */
-	if (fchmod(dfd, sst->st_mode & 07777))
+	dfd = openat(ddev->root_fd, path, O_WRONLY | O_NOFOLLOW | O_CLOEXEC |
+		(replace ? 0 : O_CREAT | O_EXCL), 0);
+	if (dfd == -1 || fstat(dfd, &pinned) || !S_ISREG(pinned.st_mode) ||
+	    emuxfs_is_hardlink(&pinned) ||
+	    (replace && (pinned.st_dev != dst.st_dev ||
+			pinned.st_ino != dst.st_ino)) ||
+	    (pinned.st_dev == sst->st_dev && pinned.st_ino == sst->st_ino))
+		goto out;
+
+	/* Never truncate or populate a file while it has its old mode. */
+	if (fchmod(dfd, 0) || ftruncate(dfd, 0) ||
+	    emuxfs_copy_reg(dfd, sfd, content_sz))
 		goto out;
 	if (fchown(dfd, sst->st_uid, sst->st_gid))
 		goto out;
@@ -1338,7 +1348,9 @@ emuxfs_restore_reg(dind ddev_index, dind sdev_index, const char *path, int sfd,
 		if (futimens(dfd, ts))
 			goto out;
 	}
-	if (fstat(dfd, &dst))
+	if (fstat(dfd, &dst) || dst.st_uid != sst->st_uid ||
+	    dst.st_gid != sst->st_gid || dst.st_mode != sst->st_mode ||
+	    dst.st_size != sst->st_size || emuxfs_is_hardlink(&dst))
 		goto out;
 	dino = dst.st_ino;
 

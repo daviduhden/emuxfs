@@ -122,8 +122,8 @@ Per-operation deviations that are intentional:
 - Use `O_NOFOLLOW` for private objects, reads and data files that must not be
   redirected; use `O_CLOEXEC` for long-lived descriptors.
 - Never pass `O_TRUNC` through on a user-visible open.  Convert it to the
-  normal truncate operation.  Restore is the only sanctioned `O_TRUNC` path,
-  and it immediately rewrites metadata, assignment and checksums.
+  normal truncate operation. Regular-file restore must verify the pinned
+  destination and restrict its mode before truncation.
 - Hard links are refused on create, delete, update, rename and restore.
 
 ## statfs
