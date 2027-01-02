@@ -88,7 +88,9 @@ Per-operation deviations that are intentional:
 - delete unlinks before clearing metadata and deletes the large-file tree
   after the name is gone;
 - update writes no assignment and fsyncs content after metadata;
-- rename vacates the source to `.muxfs/rename.tmp` and a replaced destination
+- rename validates parent components, caller access, sticky ownership and
+  subtree constraints on each mirror before vacating either name. It moves
+  the source to `.muxfs/rename.tmp` and a replaced destination
   to `.muxfs/rename.dest.tmp`, updates ancestors one entry at a time, writes
   no node metadata or assignment for the moved inode, and clears a replaced
   destination after the commit.

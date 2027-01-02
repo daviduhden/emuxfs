@@ -60,8 +60,9 @@ fix the documentation rather than copying the claim.
     changing data. Bound each sparse extension to `EMUXFS_MAX_HOLE`.
     Distinguish rejected opens from positive short writes or changes
     to the checksum tree when choosing cancellation or degradation.
-11. **Caller identity.** Preserve the FUSE identity for data writes
-    and truncation. Verify descriptor identity before clearing set-ID
+11. **Caller identity.** Authorize both sides of a rename under the
+    requesting identity before private staging. Preserve the FUSE identity
+    for data writes and truncation. Verify the descriptor before clearing set-ID
     modes on a non-root update and checksum the resulting mode.
 
 ## Repository map

@@ -90,6 +90,10 @@ separation is implemented; do not add one casually.
 For permission refusals, capture both raw state records around the
 unprivileged operation and verify a later normal update succeeds. Use
 the arithmetic unit cases for large gaps without creating large files.
+For rename, cover the source and destination independently and include a
+permitted owner rename and an empty read-only destination directory.
+Only the source directory itself must be writable. Keep both parent
+checks under the caller's effective credentials before private staging.
 
 | suite | command | requirements and behavior |
 |-------|---------|---------------------------|

@@ -81,7 +81,8 @@ make integration
 ```
 
 The suite formats two fresh devices, mounts them and then exercises: create,
-mkdir, symlink, write, read, truncate, rename (file and directory), unlink,
+mkdir, symlink, write, read, truncate, rename (files, directories, missing
+parents, descendants, parent permissions and sticky directories), unlink,
 rmdir, chmod, boundary sizes (0, 1, 4095, 4096, 4097, 8191, 8192, 8193,
 65537), a deep
 tree, unusual but valid names, the refusal of a second mount of an

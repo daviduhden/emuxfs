@@ -12,6 +12,11 @@ tests in `tests/integration/crash.pl` try to verify.
 
 ## Operation order
 
+Rename validates both parents, caller access and directory ancestry before
+moving the first name. A rejection at this point on the first participating
+device cancels the working marker without advancing the sequence. Once a
+mirror has committed, a later mirror that cannot participate is degraded.
+
 For each device, a create/update/delete/rename does:
 
 1. `emuxfs_working_push`: write `working += 1`.

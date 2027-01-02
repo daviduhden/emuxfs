@@ -2349,6 +2349,67 @@ emuxfs_op_update(struct emuxfs_op_update_args *args)
 }
 
 /*
+ * Authorize one side of the logical rename under the caller's effective
+ * credentials. The subsequent moves through .muxfs require daemon access.
+ * Only the destination may be absent, and its parent must still exist.
+ */
+static int
+emuxfs_rename_lookup(int fd, dev_t device, const char *path,
+    struct stat *node, bool *exists)
+{
+	char		parent[PATH_MAX], *sep;
+	struct stat	st;
+	uid_t		uid;
+
+	if (strlcpy(parent, path, sizeof(parent)) >= sizeof(parent))
+		return ENAMETOOLONG;
+	if (emuxfs_path_pop(nullptr, parent, nullptr))
+		strlcpy(parent, ".", sizeof(parent));
+	/* Reject symlinks in every parent component before private staging. */
+	for (char *p = parent;; p = sep + 1) {
+		sep = strchr(p, '/');
+		if (sep != nullptr)
+			*sep = '\0';
+		if (fstatat(fd, parent, &st, AT_SYMLINK_NOFOLLOW))
+			return errno;
+		if (!S_ISDIR(st.st_mode))
+			return ENOTDIR;
+		if (st.st_dev != device)
+			return EXDEV;
+		if (sep == nullptr)
+			break;
+		*sep = '/';
+	}
+	if (faccessat(fd, parent, W_OK | X_OK, AT_EACCESS))
+		return errno;
+	if (st.st_flags & (UF_IMMUTABLE | SF_IMMUTABLE))
+		return EPERM;
+	if (fstatat(fd, path, node, AT_SYMLINK_NOFOLLOW)) {
+		if (errno != ENOENT || exists == nullptr)
+			return errno;
+		*exists = false;
+		return 0;
+	}
+	if (node->st_dev != device)
+		return EXDEV;
+	if ((st.st_flags & (UF_APPEND | SF_APPEND)) ||
+	    (node->st_flags & (UF_IMMUTABLE | SF_IMMUTABLE |
+		UF_APPEND | SF_APPEND)))
+		return EPERM;
+	uid = geteuid();
+	if ((st.st_mode & S_ISTXT) && uid != 0 && uid != st.st_uid &&
+	    uid != node->st_uid)
+		return EPERM;
+	/* rename(2) requires write access to the source directory itself. */
+	if (exists == nullptr && S_ISDIR(node->st_mode) &&
+	    faccessat(fd, path, W_OK, AT_EACCESS))
+		return errno;
+	if (exists != nullptr)
+		*exists = true;
+	return 0;
+}
+
+/*
  * Rename a node on every usable device.  Rename is decomposed into one
  * directory-entry change at a time: the source is moved to a private
  * temporary, an existing destination is moved to a second temporary, then the
@@ -2368,9 +2429,9 @@ emuxfs_rename(const char *from, const char *to)
 	enum emuxfs_chk_alg_type alg;
 	size_t			 chksz;
 
-	int		   rc, err, subrc;
+	int		   rc, err;
 	bool		   has_write;
-	struct stat	   prewr_st;
+	struct stat	   prewr_st, root;
 	ino_t		   prewr_ino;
 	struct emuxfs_meta prewr_meta;
 	uint64_t	   prewr_eno;
@@ -2396,6 +2457,8 @@ emuxfs_rename(const char *from, const char *to)
 	/* rename(2) of a path onto itself is a successful no-op. */
 	if (strcmp(from, to) == 0)
 		return 0;
+	if (strcmp(from, ".") == 0 || strcmp(to, ".") == 0)
+		return -EBUSY;
 
 	if ((dev_count = emuxfs_dev_count()) == 0)
 		return -EIO;
@@ -2414,11 +2477,23 @@ emuxfs_rename(const char *from, const char *to)
 		alg = dev->conf.chk_alg_type;
 		chksz = emuxfs_chk_size(alg);
 
+		if (fstat(fd, &root))
+			goto fail;
+		dest_exists = false;
 		emuxfs_eids_set();
-		subrc = fstatat(fd, from, &prewr_st, AT_SYMLINK_NOFOLLOW);
-		err = errno;
+		err = emuxfs_rename_lookup(fd, root.st_dev, from,
+		    &prewr_st, nullptr);
+		if (!err && S_ISDIR(prewr_st.st_mode)) {
+			size_t len = strlen(from);
+
+			if (strncmp(from, to, len) == 0 && to[len] == '/')
+				err = EINVAL;
+		}
+		if (!err)
+			err = emuxfs_rename_lookup(fd, root.st_dev, to,
+			    &dest_st, &dest_exists);
 		emuxfs_eids_reset();
-		if (subrc) {
+		if (err) {
 			if (has_write)
 				goto fail;
 			rc = -err;
@@ -2464,9 +2539,7 @@ emuxfs_rename(const char *from, const char *to)
 		 * ambiguous because the source entry would already stand where
 		 * the old destination used to be.
 		 */
-		dest_exists = false;
-		if (fstatat(fd, to, &dest_st, AT_SYMLINK_NOFOLLOW) == 0) {
-			dest_exists = true;
+		if (dest_exists) {
 			if (emuxfs_is_hardlink(&dest_st)) {
 				if (has_write)
 					goto fail;
@@ -2535,15 +2608,12 @@ emuxfs_rename(const char *from, const char *to)
 				if (emuxfs_popdir(&ddir))
 					exit(-1);
 				if (!empty) {
+					if (has_write)
+						goto fail;
 					rc = -ENOTEMPTY;
 					goto early;
 				}
 			}
-		} else if (errno != ENOENT) {
-			if (has_write)
-				goto fail;
-			rc = -errno;
-			goto early;
 		}
 
 		/*

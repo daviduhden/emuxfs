@@ -181,6 +181,12 @@ conservatively denied; this is deliberate (deny rather than over-grant) and
 does not require reading `/etc/group` inside the sandbox.  This is otherwise
 the same model as the original Multiplexed File System.
 
+Before staging a rename through the daemon's private directory, the callback
+checks parent traversal, write and search access, directory write access,
+sticky ownership and replacement rules for the caller on each mirror.
+The staging moves require daemon privileges. The interval between the checks
+and those moves requires exclusive control of the backing directories.
+
 FUSE callbacks are executed serially: the native libfuse event loop
 (`fuse_loop(3)`) is used, not `fuse_loop_mt(3)`, so no two callbacks can race
 while the process's effective credentials are lowered, and no callback can

@@ -282,6 +282,7 @@ odd_names();
 heal_content();
 heal_missing();
 open_fallback();
+rename_checks();
 data_update_modes();
 heal_timestamps();
 heal_symlink();
@@ -741,6 +742,73 @@ sub open_fallback {
           ( slurp("$dev/.muxfs/state.db") // q{} ) eq $before{$dev};
     }
     must_run( "restore gone mode", "chmod", "600", "$mp/gone" );
+    return;
+}
+
+sub rename_checks {
+    print "== rename validates permissions and parents before moving names\n";
+    my $locked = "$mp/move-locked";
+    my $shared = "$mp/move-shared";
+    mkdir($locked) or die "mkdir locked: $!";
+    mkdir($shared) or die "mkdir shared: $!";
+    chmod( 0755, $locked ) or die "chmod locked: $!";
+    chmod( 01777, $shared ) or die "chmod shared: $!";
+    for my $file ( "$locked/file", "$shared/other", "$shared/own" ) {
+        open( my $fh, ">", $file ) or die "create rename fixture: $!";
+        print {$fh} "test data\n";
+        close($fh) or die "close rename fixture: $!";
+    }
+    chown( 65534, 65534, "$shared/own" ) or die "chown own: $!";
+    my %before = map { $_ => slurp("$_/.muxfs/state.db") } ( $dev_a, $dev_b );
+    fail("rename with missing parent succeeded")
+      if rename( "$locked/file", "$locked/missing/file" );
+    fail("rename into descendant succeeded")
+      if rename( $locked, "$locked/child" );
+    my $pid = fork();
+    die "fork rename permission check: $!" unless defined $pid;
+    if ( $pid == 0 ) {
+        $) = "65534 65534";
+        $> = 65534;
+        POSIX::_exit(2) unless $> == 65534;
+        POSIX::_exit(1) if rename( "$locked/file", "$shared/new" );
+        POSIX::_exit(1) if rename( "$shared/own", "$locked/new" );
+        POSIX::_exit(1) if rename( "$shared/other", "$shared/new" );
+        POSIX::_exit(1) if rename( "$shared/own", "$shared/other" );
+        POSIX::_exit(0);
+    }
+    waitpid( $pid, 0 );
+    fail("rename permission check failed") if $? != 0;
+    for my $dev ( $dev_a, $dev_b ) {
+        fail("rejected rename changed device state")
+          unless defined( $before{$dev} ) &&
+          ( slurp("$dev/.muxfs/state.db") // q{} ) eq $before{$dev};
+        for my $file (qw(move-locked/file move-shared/own move-shared/other)) {
+            fail("rejected rename lost an entry") unless -f "$dev/$file";
+        }
+    }
+    for my $dir ( "$shared/src", "$shared/dst" ) {
+        mkdir($dir) or die "mkdir rename fixture: $!";
+        chown( 65534, 65534, $dir ) or die "chown rename fixture: $!";
+    }
+    chmod( 0755, "$shared/src" ) or die "chmod source: $!";
+    chmod( 0555, "$shared/dst" ) or die "chmod destination: $!";
+    $pid = fork();
+    die "fork allowed rename: $!" unless defined $pid;
+    if ( $pid == 0 ) {
+        $) = "65534 65534";
+        $> = 65534;
+        POSIX::_exit(2) unless $> == 65534;
+        POSIX::_exit(1) unless rename( "$shared/own", "$shared/new" );
+        POSIX::_exit( rename( "$shared/src", "$shared/dst" ) ? 0 : 1 );
+    }
+    waitpid( $pid, 0 );
+    fail("allowed rename failed") if $? != 0;
+    for my $file ( "$locked/file", "$shared/other", "$shared/new" ) {
+        unlink($file) or fail("remove rename fixture: $!");
+    }
+    rmdir("$shared/dst") or fail("remove directory replacement: $!");
+    rmdir($locked) or fail("remove locked: $!");
+    rmdir($shared) or fail("remove shared: $!");
     return;
 }
 

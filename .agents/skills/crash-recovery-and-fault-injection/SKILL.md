@@ -85,7 +85,8 @@ metadata, mapping and namespace changes are durable:
 - create fsyncs the new node before metadata/assignment;
 - delete unlinks first, then clears metadata/assignment;
 - update writes no assignment and fsyncs content after metadata;
-- rename moves through `.muxfs/rename.tmp`, writes no node metadata or
+- rename checks both parents and caller access before the first move.
+  It moves through `.muxfs/rename.tmp`, writes no node metadata or
   assignment, and clears a replaced destination;
 - restore writes content and the `lfile` tree before metadata/assignment.
 
