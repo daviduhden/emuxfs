@@ -309,6 +309,12 @@ schema, and exit codes (`0` pass, `1` policy failure, `2` execution/configuratio
 error). For a branch review, pass both revisions with
 `--scope range --base BASE_REF --head HEAD_REF`; compare from their merge base.
 
+For validator output changes, check both the human and machine formats.
+Keep control characters in file names escaped in terminal output and
+preserve the original paths in decoded JSON. Neither rendering mode changes
+the status or exit code. Include Unicode separators as well as ASCII
+controls when checking this distinction.
+
 Read [Agent Knowledge Validation Contract](docs/agent-knowledge-validation.md)
 for the complete rules, JSON schema, optional repository configuration,
 warning semantics, and extension process. AK004 and AK006 can require human

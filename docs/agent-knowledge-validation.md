@@ -53,6 +53,9 @@ relative file paths when applicable, and a remediation hint when applicable.
 Text output emits one `[STATUS] RULE_ID - message` line per rule, followed by
 an `Agent Knowledge Validation` summary with status, error count, and warning
 count. Files and remediation are indented below the relevant rule.
+Text fields render control characters, format characters and Unicode line
+and paragraph separators as `\x{HEX}`. For original file names, decode the
+JSON report.
 
 JSON output is one UTF-8 JSON object on stdout with this stable top-level
 shape:
