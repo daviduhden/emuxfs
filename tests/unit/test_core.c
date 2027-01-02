@@ -992,6 +992,71 @@ test_recovery_ambiguity(void)
 	emuxfs_state_restore_queue_final();
 }
 
+/* A short final block starts a second sibling group in this fixture. */
+static void
+test_verified_range(void)
+{
+	const size_t factor = EMUXFS_BLOCK_SIZE / EMUXFS_CHKSZ_MAX;
+	const size_t size = factor * EMUXFS_BLOCK_SIZE + 7;
+	const size_t chksz = emuxfs_chk_size(CAT_SHA1);
+	struct emuxfs_chk chk;
+	struct stat st;
+	uint8_t block[EMUXFS_BLOCK_SIZE] = {0};
+	uint8_t sum[EMUXFS_CHKSZ_MAX], root[EMUXFS_CHKSZ_MAX];
+	char out[10];
+	int dir, fd, tree;
+	size_t i;
+	off_t parent;
+
+	dir = open(sandbox, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+	if (dir == -1)
+		exit(-1);
+	fd = openat(dir, "range", O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0600);
+	if (fd == -1 || ftruncate(fd, (off_t)size) || fstat(fd, &st))
+		exit(-1);
+	if (emuxfs_lfile_create(dir, chksz, st.st_ino, size) ||
+	    emuxfs_lfile_open(&tree, dir, st.st_ino, O_RDWR))
+		exit(-1);
+	for (i = 0; i <= factor; ++i) {
+		emuxfs_chk_init(&chk, CAT_SHA1);
+		emuxfs_chk_update(&chk, block, i == factor ? 7 : sizeof(block));
+		emuxfs_chk_final(sum, &chk);
+		if (write(tree, sum, chksz) != (ssize_t)chksz)
+			exit(-1);
+	}
+	if (emuxfs_lfile_ancestors_recompute(root, dir, CAT_SHA1, st.st_ino,
+		size, 0, factor + 1))
+		exit(-1);
+	memset(out, 1, sizeof(out));
+	CHECK(emuxfs_lfile_verify(fd, dir, CAT_SHA1, &st, size - 8, size,
+		  root, nullptr, out + 1) == 0);
+	CHECK(out[0] == 1 && out[9] == 1 && memcmp(out + 1, block, 8) == 0);
+	root[0] ^= 1;
+	CHECK(emuxfs_lfile_verify(fd, dir, CAT_SHA1, &st, 4096, 4097, root,
+		  nullptr, out) != 0);
+	root[0] ^= 1;
+	for (i = 1; i < factor + 1; i *= 2)
+		;
+	parent = (off_t)(i * chksz);
+	if (pread(tree, sum, 1, parent) != 1)
+		exit(-1);
+	sum[0] ^= 1;
+	if (pwrite(tree, sum, 1, parent) != 1)
+		exit(-1);
+	CHECK(emuxfs_lfile_verify(fd, dir, CAT_SHA1, &st, 4096, 4097, root,
+		  nullptr, out) != 0);
+	if (ftruncate(tree, 0) || close(tree))
+		exit(-1);
+	CHECK(emuxfs_lfile_verify(fd, dir, CAT_SHA1, &st, 0, size, root,
+		  nullptr, nullptr) != 0);
+	CHECK(emuxfs_lfile_delete(dir, st.st_ino) == 0);
+	CHECK(emuxfs_lfile_verify(fd, dir, CAT_SHA1, &st, 0, size, root,
+		  nullptr, nullptr) != 0);
+	CHECK(close(fd) == 0);
+	CHECK(unlinkat(dir, "range", 0) == 0);
+	CHECK(close(dir) == 0);
+}
+
 /*
  * The dynamic stack contract (ds.h) is that emuxfs_dsgrow() *adds* the
  * requested number of bytes to an allocation; ds_malloc.c used to set the
@@ -1076,6 +1141,7 @@ main(int, char *[])
 		fn();                                                          \
 	} while (0)
 	RUN(test_dynamic_stack);
+	RUN(test_verified_range);
 	RUN(test_checksums);
 	RUN(test_meta_size_and_align);
 	RUN(test_desc_meta);

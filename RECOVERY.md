@@ -46,6 +46,10 @@ mistake the partial operation for a clean commit.
 
 ## Commands
 
+An unreadable, missing or truncated checksum tree fails verification.
+Mounted reads can try another mirror. Audit reports corruption and
+leaves repairs to the normal recovery commands.
+
 * `emuxfs audit dir...` — read-only inspection.  Requires the array not to be
   mounted and sequence numbers to agree.
 * `emuxfs heal dir...` — validates and restores corrupted nodes from another

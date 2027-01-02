@@ -59,9 +59,10 @@ requires `MF_ASSIGNED`; do not remove that check.
 - The root entry is copied into the node's `meta.db` content checksum.
 - The tree is memory-mapped and updated in place.  On OpenBSD, a write
   mapping needs `PROT_READ | PROT_WRITE`.
-- `emuxfs_lfile_readback` verifies the touched leaves, every ancestor in the
-  touched range, and the root against the expected content checksum.  It
-  rejects a tree shorter than the computed size before mapping.
+- `emuxfs_lfile_readback` and FUSE reads share `emuxfs_lfile_verify`.
+  Use bounded positional reads for digest groups, including the last
+  partial group. Reject missing or short trees and compare each affected
+  ancestor and the root with the expected content checksum when available.
 
 ## Procedure
 
@@ -73,9 +74,8 @@ requires `MF_ASSIGNED`; do not remove that check.
    directory restore; keep them identical.
 3. If content handling changes, update the metadata checksum, the content
    checksum, the `lfile` root and the write/truncate/restore paths together.
-4. Preserve partial-block and range semantics.  A read verifies only the
-   leaves covering the requested range; `audit`/`readback` verify the whole
-   node.
+4. Preserve partial-block and range semantics. A read verifies the
+   requested data and the path to the root. Audit verifies the whole node.
 5. Before repairing, re-validate the source.  A checksum proves a copy matches
    its own metadata, not that it is the newest copy.
 6. For a directory restore, verify the source directory's recomputed content

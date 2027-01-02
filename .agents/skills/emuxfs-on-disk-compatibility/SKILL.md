@@ -40,7 +40,7 @@ This skill summarizes the surfaces you must not break.
 | `meta.db` | entry offset `ino * msz`; `msz = align_up(16 + 2 * chksz, 8)`; `flags`, `eno`, metadata sum, content sum, zero padding |
 | `assign.db` | 16 bytes per entry (`flags`, `ino`), indexed by `eno` |
 | checksum encoding | CRC32 little-endian `uint32`; MD5 and SHA-1 raw digest bytes |
-| `lfile/` | one file per large regular internal inode; `FACTOR = 4096 / 20 = 204`; level bases round up to a power of two |
+| `lfile/` | one tree per large regular inode. Preserve padded level bases and `FACTOR = 4096 / 20 = 204`. Verify paths to the stored root with bounded reads at byte offsets |
 | byte order | every multi-byte integer is little-endian; no host ABI types on disk |
 | default algorithm | `md5` for legacy compatibility |
 

@@ -36,6 +36,8 @@ program entry point.  It covers:
 
 * dynamic stack page boundaries, additive growth and retained data after
   rejected growth, with both allocation backends;
+* non-page-aligned digest reads, clipped output across sibling groups,
+  mismatched parent and root checksums, and truncated or missing trees;
 * CRC32/MD5/SHA-1 known-answer vectors and stored byte order;
 * metadata entry size and alignment for each algorithm;
 * metadata checksum determinism and sensitivity to owner, mode, size and

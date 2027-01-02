@@ -958,11 +958,9 @@ emuxfs_getattr_inner(struct stat *st_out, struct stat *st, uint64_t eno,
 
 /*
  * Read a byte range from one device and verify it.  Small files are checked
- * as a whole against the content checksum in meta.db.  Larger files map only
- * the checksum-tree leaves for the requested block range and copy the exact
- * requested bytes from the block-aligned reads, never a whole block beyond the
- * caller's buffer.  Returns EMUXFS_ECHK for a checksum mismatch so the caller
- * can try another mirror and queue a repair.
+ * as a whole against the content checksum in meta.db. Larger files use
+ * the caller-opened descriptor and verify the touched paths to that root.
+ * The caller publishes the buffer only after the whole range validates.
  */
 static int
 emuxfs_read_inner(int root_fd, struct emuxfs_op_read_args *args,
@@ -976,11 +974,7 @@ emuxfs_read_inner(int root_fd, struct emuxfs_op_read_args *args,
 	struct emuxfs_chk   content_chk;
 	uint8_t		    content_sum[EMUXFS_CHKSZ_MAX];
 	size_t		    rdsz;
-	struct emuxfs_range r;
-	size_t		    i_offset, out_offset, copy_begin, copy_end;
-	uint64_t	    i;
-	int		    lfd;
-	uint8_t		   *lfile;
+	size_t		    end;
 
 	rc = EMUXFS_EINT;
 	*err = 0;
@@ -997,17 +991,21 @@ emuxfs_read_inner(int root_fd, struct emuxfs_op_read_args *args,
 	 */
 	*err = 0;
 
+	if (args->offset < 0 || (off_t)(size_t)args->offset != args->offset) {
+		*err = EINVAL;
+		rc = EMUXFS_EFS;
+		goto out2;
+	}
+	if (st->st_size < 0 || (off_t)(size_t)st->st_size != st->st_size) {
+		rc = EMUXFS_ECHK;
+		goto out2;
+	}
 	fsz = (size_t)st->st_size;
 	if ((size_t)args->offset >= fsz) {
 		*rdsz_out = 0;
 		rc = 0;
 		goto out2;
 	}
-	/*
-	 * A zero-length read must not reach the mmap(2) below: the checksum
-	 * tree has no entry to map and a zero-length mapping fails, which
-	 * would be reported as an unrecoverable internal error.
-	 */
 	if (args->size == 0) {
 		*rdsz_out = 0;
 		rc = 0;
@@ -1037,90 +1035,17 @@ emuxfs_read_inner(int root_fd, struct emuxfs_op_read_args *args,
 		goto out2;
 	}
 
-	r.byte_begin = (size_t)args->offset;
-	if (ckd_add(&r.byte_end, (size_t)args->offset, args->size)) {
-		*err = EOVERFLOW;
-		rc = EMUXFS_EFS;
+	rdsz = fsz - (size_t)args->offset;
+	if (rdsz > args->size)
+		rdsz = args->size;
+	end = (size_t)args->offset + rdsz;
+	if (emuxfs_lfile_verify(fd, lfile_fd, alg, st, (size_t)args->offset,
+		end, &meta->checksums[chksz], nullptr, args->buf_out)) {
+		rc = EMUXFS_ECHK;
 		goto out2;
 	}
-	if (r.byte_end > fsz)
-		r.byte_end = fsz;
-	emuxfs_range_compute(&r, chksz);
-	out_offset = 0;
-
-	if (emuxfs_lfile_open(&lfd, lfile_fd, st->st_ino, O_RDONLY)) {
-		*err = EIO;
-		goto out2;
-	}
-	{
-		struct stat lst;
-
-		if (fstat(lfd, &lst)) {
-			*err = EIO;
-			goto out3;
-		}
-		if ((lst.st_size < 0) ||
-		    ((uint64_t)lst.st_size <
-			(uint64_t)r.lfileoff + r.lfilesz)) {
-			*err = EIO;
-			goto out3;
-		}
-	}
-	if ((lfile = mmap(nullptr, r.lfilesz, PROT_READ, MAP_SHARED, lfd,
-		 (off_t)r.lfileoff)) == MAP_FAILED) {
-		*err = EIO;
-		goto out3;
-	}
-
-	for (i = r.blk_index_begin; i < r.blk_index_end; ++i) {
-		i_offset = i * EMUXFS_BLOCK_SIZE;
-		rdsz = EMUXFS_BLOCK_SIZE;
-		if (i_offset + rdsz > fsz)
-			rdsz = fsz - i_offset;
-		if (pread(fd, buf, rdsz, (off_t)i_offset) != (ssize_t)rdsz) {
-			*err = EIO;
-			rc = EMUXFS_EFS;
-			goto out4;
-		}
-		emuxfs_chk_init(&content_chk, alg);
-		emuxfs_chk_update(&content_chk, buf, rdsz);
-		emuxfs_chk_final(content_sum, &content_chk);
-		if (bcmp(content_sum, &lfile[chksz * (i - r.blk_index_begin)],
-			chksz) != 0) {
-			rc = EMUXFS_ECHK;
-			goto out4;
-		}
-		/*
-		 * The checksum tree is addressed by whole blocks, so the
-		 * first and last block of the requested range can extend
-		 * beyond byte_begin/byte_end.  Copy only the requested
-		 * bytes: copying a whole block here would write past the
-		 * end of the caller's buffer (the block's tail bytes may
-		 * also lie beyond its end).
-		 */
-		copy_begin = i_offset;
-		if (copy_begin < r.byte_begin)
-			copy_begin = r.byte_begin;
-		copy_end = i_offset + rdsz;
-		if (copy_end > r.byte_end)
-			copy_end = r.byte_end;
-		if (copy_end > copy_begin) {
-			memcpy(&args->buf_out[out_offset],
-			    &buf[copy_begin - i_offset], copy_end - copy_begin);
-			out_offset += copy_end - copy_begin;
-		}
-	}
-
-	*rdsz_out = (ssize_t)out_offset;
+	*rdsz_out = (ssize_t)rdsz;
 	rc = 0;
-out4:
-	if (r.lfilesz == 0)
-		exit(-1); /* Programming error. */
-	if (munmap(lfile, r.lfilesz))
-		exit(-1);
-out3:
-	if (close(lfd))
-		exit(-1);
 out2:
 	if (close(fd))
 		exit(-1);

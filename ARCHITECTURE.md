@@ -109,7 +109,7 @@ look like an interrupted commit.
 ## Read path and self-healing
 
 A read verifies the node's metadata checksum, its content checksum (for a
-large file, the leaves covering the requested range, not the whole tree) and
+large file, the requested leaves and their paths to the root) and
 the `meta.db`/`assign.db` mapping.  If any check fails, the path is pushed
 onto the restore queue and the next dev is tried.  A missing node on one
 mirror is remembered rather than returned immediately; if another dev serves
@@ -150,7 +150,8 @@ Regular files larger than `EMUXFS_BLOCK_SIZE` (4 KiB) have a checksum tree in
 `.muxfs/lfile/<internal inode>`.  Leaf entries are per-block checksums; each
 parent level hashes `EMUXFS_BLOCK_SIZE / EMUXFS_CHKSZ_MAX` children.  The root
 entry is the file's content checksum, which is what `meta.db` stores.  The
-tree is memory-mapped and updated in place as blocks change.
+tree is memory-mapped for updates. Verification reads bounded digest
+groups by byte offset and checks the same data blocks returned to FUSE.
 
 ## Concurrency
 
@@ -207,8 +208,8 @@ Detectability of external changes is:
 `audit` walks each device independently; it detects corruption *within* a
 device, not disagreement *between* devices.  Disagreement is surfaced when an
 automatic repair would need to choose a source: `heal` then refuses.  A large
-file read verifies only the checksum-tree leaves covering the requested
-range, so corruption elsewhere in that file is found by `audit`, `heal`, a
+file read verifies the requested blocks, their ancestors and the root.
+Corruption in other data blocks can be found by `audit`, `heal`, a
 restore, or a read of the affected range.
 
 ### Shared open checks

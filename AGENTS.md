@@ -67,7 +67,7 @@ fix the documentation rather than copying the claim.
 | `util.c` | readback, restore primitives, restore queue drain, path helpers |
 | `desc.c` | metadata descriptions and metadata/content checksums |
 | `chk.c`, `chk.h` | CRC32/MD5/SHA-1 wrapper |
-| `lfile.c` | per-block checksum tree for files larger than 4 KiB |
+| `lfile.c` | checksum trees above 4 KiB. Preserve positional verification through the metadata root and fail over on missing or short trees |
 | `dev.c` | device array, `state.db`, `meta.db`, `assign.db`, `lfile/` |
 | `conf.c` | `muxfs.conf` parser/writer and format-version check |
 | `format.c`, `scan.c`, `sync.c` | `format`, `audit`/`heal`, `sync` |

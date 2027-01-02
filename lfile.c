@@ -20,6 +20,7 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <stdckdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -548,174 +549,149 @@ out:
 }
 
 /*
- * Verify a byte range of a regular file against its checksum tree.  The
- * requested block range is read, each leaf digest is recomputed, and every
- * ancestor is recomputed and compared.  This avoids hashing the whole file
- * for a small read while still proving that the bytes and the tree agree.
- * An optional 'expected' root digest is checked as a final cross-check.  The
- * tree must be at least as large as the computed layout; a shorter tree is
- * reported as corruption instead of being mapped past its end.
+ * Read a bounded number of adjacent records. Digest offsets need not be
+ * page-aligned. A short read (including a concurrent shrink) fails validation.
  */
+static int
+emuxfs_lfile_entries(int fd, uint8_t *buf, uint64_t index, size_t count,
+    size_t chksz, size_t lfilesz)
+{
+	size_t bytes;
+
+	if (count == 0 || count > EMUXFS_LEVEL_FACTOR ||
+	    index > lfilesz / chksz || count > lfilesz / chksz - index)
+		return 1;
+	bytes = count * chksz;
+	return pread(fd, buf, bytes, (off_t)(index * chksz)) != (ssize_t)bytes;
+}
+
+/*
+ * Verify the requested blocks and every affected ancestor up to meta.db.
+ * The caller owns fd and must discard output on failure. Optional output
+ * receives only the requested bytes from the same blocks we hash.
+ */
+EMUXFS int
+emuxfs_lfile_verify(int fd, int lfile_fd, enum emuxfs_chk_alg_type alg,
+    const struct stat *known, size_t begin, size_t end, const uint8_t *expected,
+    uint8_t *root_sum, char *output)
+{
+	EMUXFS_TRACE("enter");
+	struct stat st, lst;
+	uint64_t blk_count, root_level, l, li, ln, pli, pi, i, j, ibegin, iend;
+	uint8_t buf[EMUXFS_BLOCK_SIZE], entries[EMUXFS_BLOCK_SIZE];
+	uint8_t sum[EMUXFS_CHKSZ_MAX], parent[EMUXFS_CHKSZ_MAX];
+	size_t chksz, filesz, lfilesz, offset, rdsz, first, last;
+	struct emuxfs_chk chk;
+	int lfd, rc;
+
+	if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 ||
+	    (off_t)(size_t)st.st_size != st.st_size)
+		return 1;
+	if (known != nullptr && (st.st_dev != known->st_dev ||
+		st.st_ino != known->st_ino || st.st_size != known->st_size))
+		return 1;
+	filesz = (size_t)st.st_size;
+	if (begin >= end || end > filesz)
+		return 1;
+	chksz = emuxfs_chk_size(alg);
+	if (chksz == 0 || chksz > EMUXFS_CHKSZ_MAX)
+		return 1;
+	blk_count = 1 + (filesz - 1) / EMUXFS_BLOCK_SIZE;
+	root_level = emuxfs_lfile_root_level(blk_count);
+	if (ckd_mul(&lfilesz, chksz, emuxfs_lfile_root_abs_index(blk_count) + 1))
+		return 1;
+	if (emuxfs_lfile_open(&lfd, lfile_fd, st.st_ino, O_RDONLY))
+		return 1;
+	rc = 1;
+	if (fstat(lfd, &lst) || !S_ISREG(lst.st_mode) || lst.st_size < 0 ||
+	    (uint64_t)lst.st_size < lfilesz)
+		goto out;
+
+	ibegin = begin / EMUXFS_BLOCK_SIZE;
+	iend = 1 + (end - 1) / EMUXFS_BLOCK_SIZE;
+	/* Preserve the wider pre-image check used by write readback. */
+	if (output == nullptr)
+		ibegin -= ibegin % EMUXFS_LEVEL_FACTOR;
+	for (i = ibegin; i < iend;) {
+		uint64_t base = i;
+		j = i + EMUXFS_LEVEL_FACTOR;
+		if (j > iend)
+			j = iend;
+		if (emuxfs_lfile_entries(lfd, entries, i, (size_t)(j - i),
+			chksz, lfilesz))
+			goto out;
+		for (; i < j; ++i) {
+			offset = (size_t)i * EMUXFS_BLOCK_SIZE;
+			rdsz = filesz - offset;
+			if (rdsz > EMUXFS_BLOCK_SIZE)
+				rdsz = EMUXFS_BLOCK_SIZE;
+			if (pread(fd, buf, rdsz, (off_t)offset) != (ssize_t)rdsz)
+				goto out;
+			emuxfs_chk_init(&chk, alg);
+			emuxfs_chk_update(&chk, buf, rdsz);
+			emuxfs_chk_final(sum, &chk);
+			if (bcmp(sum, entries + (i - base) * chksz, chksz))
+				goto out;
+			if (output == nullptr)
+				continue;
+			first = offset < begin ? begin : offset;
+			last = offset + rdsz > end ? end : offset + rdsz;
+			memcpy(output + (first - begin), buf + (first - offset),
+			    last - first);
+		}
+	}
+	for (l = 0; l < root_level; ++l) {
+		ibegin -= ibegin % EMUXFS_LEVEL_FACTOR;
+		if (emuxfs_lfile_abs_range(&li, &ln, blk_count, l) ||
+		    emuxfs_lfile_abs_range(&pli, nullptr, blk_count, l + 1) ||
+		    ibegin >= ln || iend > ln)
+			goto out;
+		for (i = ibegin; i < iend; i += EMUXFS_LEVEL_FACTOR) {
+			/* A partial read still covers a complete sibling group. */
+			j = i + EMUXFS_LEVEL_FACTOR;
+			if (j > ln)
+				j = ln;
+			pi = i / EMUXFS_LEVEL_FACTOR;
+			if (emuxfs_lfile_entries(lfd, entries, li + i,
+				(size_t)(j - i), chksz, lfilesz) ||
+			    emuxfs_lfile_entries(lfd, parent, pli + pi, 1, chksz,
+				lfilesz))
+				goto out;
+			emuxfs_chk_init(&chk, alg);
+			emuxfs_chk_update(&chk, entries, (size_t)(j - i) * chksz);
+			emuxfs_chk_final(sum, &chk);
+			if (bcmp(sum, parent, chksz))
+				goto out;
+		}
+		ibegin /= EMUXFS_LEVEL_FACTOR;
+		iend = 1 + (iend - 1) / EMUXFS_LEVEL_FACTOR;
+	}
+	if (expected != nullptr && bcmp(expected, sum, chksz))
+		goto out;
+	if (root_sum != nullptr)
+		memcpy(root_sum, sum, chksz);
+	rc = 0;
+out:
+	if (close(lfd))
+		return 1;
+	return rc;
+}
+
 EMUXFS int
 emuxfs_lfile_readback(uint8_t *root_sum, dind dev_index, const char *path,
     size_t begin, size_t end, const uint8_t *expected)
 {
-	EMUXFS_TRACE("enter");
-	int			 rc;
-	struct emuxfs_dev	*dev;
-	enum emuxfs_chk_alg_type alg;
-	size_t			 chksz;
-	struct stat		 st;
-	ino_t			 ino;
-	int			 fd, lfd;
-	size_t			 filesz, lfilesz;
-	uint8_t			*lfile;
-	uint64_t blk_count, root_level, l, li, ln, pli, pln, pi, i, j, ibegin,
-	    iend;
-	uint8_t		  buf[EMUXFS_BLOCK_SIZE], sum[EMUXFS_CHKSZ_MAX];
-	size_t		  i_offset, rdsz;
-	struct emuxfs_chk chk;
-
-	rc = 1;
-	fd = -1;
-	lfd = -1;
-	lfile = MAP_FAILED;
-	lfilesz = 0;
-	/*
-	 * A file that fits in a single block has no internal tree level: its
-	 * content checksum is the root entry at index 0.  The loops below do
-	 * not run in that case, so keep the parent index defined for the
-	 * expected/root_sum comparisons (and to avoid reading an
-	 * indeterminate value).
-	 */
-	pli = 0;
-	pln = 0;
+	struct emuxfs_dev *dev;
+	int fd, rc;
 
 	if (emuxfs_dev_get(&dev, dev_index, 0))
-		goto out;
-	alg = dev->conf.chk_alg_type;
-	chksz = emuxfs_chk_size(alg);
-
-	if (fstatat(dev->root_fd, path, &st, AT_SYMLINK_NOFOLLOW))
-		goto out;
-	ino = st.st_ino;
-	if (st.st_size < 0)
-		goto out;
-	filesz = (size_t)st.st_size;
-	if (begin >= filesz)
-		goto out;
-	if (end > filesz)
-		goto out;
-
-	blk_count = (filesz / EMUXFS_BLOCK_SIZE) +
-	    ((filesz % EMUXFS_BLOCK_SIZE) ? 1 : 0);
-	lfilesz = chksz * (emuxfs_lfile_root_abs_index(blk_count) + 1);
-	root_level = emuxfs_lfile_root_level(blk_count);
-	ibegin =
-	    emuxfs_align_down(begin, EMUXFS_BLOCK_SIZE) / EMUXFS_BLOCK_SIZE;
-	iend = emuxfs_align_up(end, EMUXFS_BLOCK_SIZE) / EMUXFS_BLOCK_SIZE;
-
-	if ((ibegin + 1) > iend)
-		exit(-1); /* Programming error. */
-	ibegin -= (ibegin % EMUXFS_LEVEL_FACTOR);
-
-	if ((fd = openat(
-		 dev->root_fd, path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)) == -1)
-		goto out;
-	if (emuxfs_lfile_open(&lfd, dev->lfile_fd, ino, O_RDONLY))
-		goto out;
-	/*
-	 * Do not map past the end of the checksum tree.  A truncated or
-	 * externally shortened lfile must fail as corruption, not SIGBUS.
-	 */
-	{
-		struct stat lst;
-
-		if (fstat(lfd, &lst))
-			goto out;
-		if ((lst.st_size < 0) || ((size_t)lst.st_size < lfilesz))
-			goto out;
-	}
-	if ((lfile = mmap(nullptr, lfilesz, PROT_READ, MAP_SHARED, lfd, 0)) ==
-	    MAP_FAILED)
-		goto out;
-
-	for (i = ibegin; i < iend; ++i) {
-		i_offset = i * EMUXFS_BLOCK_SIZE;
-		rdsz = EMUXFS_BLOCK_SIZE;
-		if (i_offset + rdsz > filesz) {
-			if ((i + 1) != iend)
-				exit(-1); /* Programming error. */
-			rdsz = filesz - i_offset;
-		}
-		if (pread(fd, buf, rdsz, (off_t)i_offset) != (ssize_t)rdsz)
-			goto out;
-		emuxfs_chk_init(&chk, alg);
-		emuxfs_chk_update(&chk, buf, rdsz);
-		emuxfs_chk_final(sum, &chk);
-		if (bcmp(sum, &lfile[chksz * i], chksz) != 0)
-			goto out;
-	}
-	for (l = 0; l < root_level; ++l) {
-		/* Align ibegin. */
-		ibegin -= (ibegin % EMUXFS_LEVEL_FACTOR);
-
-		if (emuxfs_lfile_abs_range(&li, &ln, blk_count, l))
-			exit(-1); /* Programming error. */
-		if (emuxfs_lfile_abs_range(&pli, &pln, blk_count, l + 1))
-			exit(-1); /* Programming error. */
-		if (ibegin >= ln)
-			exit(-1); /* Programming error. */
-		if (iend > ln)
-			exit(-1); /* Programming error. */
-
-		for (i = ibegin; i < iend; i += EMUXFS_LEVEL_FACTOR) {
-			emuxfs_chk_init(&chk, alg);
-			j = i + EMUXFS_LEVEL_FACTOR;
-			/*
-			 * A tree entry covers a full LEVEL_FACTOR range (the
-			 * last one may be short), so hash up to the level's
-			 * entry count rather than up to the modified range:
-			 * the unmodified entries in the same tree entry are
-			 * part of it.  Using iend here made the ancestor of a
-			 * partial range omit the leaves after it.
-			 */
-			if (j > ln)
-				j = ln;
-			emuxfs_chk_update(
-			    &chk, &lfile[chksz * (li + i)], (j - i) * chksz);
-			pi = i / EMUXFS_LEVEL_FACTOR;
-			emuxfs_chk_final(sum, &chk);
-			if (bcmp(sum, &lfile[chksz * (pli + pi)], chksz) != 0)
-				goto out;
-		}
-
-		ibegin /= EMUXFS_LEVEL_FACTOR;
-		iend = (iend + (EMUXFS_LEVEL_FACTOR - 1)) / EMUXFS_LEVEL_FACTOR;
-	}
-
-	if ((expected != nullptr) &&
-	    (bcmp(expected, &lfile[chksz * pli], chksz) != 0))
-		goto out;
-
-	if (root_sum != nullptr)
-		memcpy(root_sum, &lfile[chksz * pli], chksz);
-	rc = 0;
-out:
-	if (lfile != MAP_FAILED) {
-		if (lfilesz == 0)
-			exit(-1); /* Programming error. */
-		if (munmap(lfile, lfilesz))
-			exit(-1);
-	} else if (lfilesz != 0)
-		exit(-1); /* Programming error. */
-	if (lfd != -1) {
-		if (close(lfd))
-			exit(-1);
-	}
-	if (fd != -1) {
-		if (close(fd))
-			exit(-1);
-	}
+		return 1;
+	fd = openat(dev->root_fd, path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+	if (fd == -1)
+		return 1;
+	rc = emuxfs_lfile_verify(fd, dev->lfile_fd, dev->conf.chk_alg_type,
+	    nullptr, begin, end, expected, root_sum, nullptr);
+	if (close(fd))
+		return 1;
 	return rc;
 }

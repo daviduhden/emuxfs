@@ -290,6 +290,9 @@ inode contains a checksum tree.
 * A partial final block is hashed over its actual bytes only; it is not
   zero-padded for the leaf checksum.
 * The root entry is copied into the node's `content_checksum` in meta.db.
+  A range read verifies each affected parent from its complete group
+  of child digests and compares the root to this value. Positional
+  reads use the existing byte offsets, including unaligned ones.
 
 `crc32` checksums are stored as a little-endian `uint32`.  `md5` and `sha1`
 are stored as their raw digest bytes.

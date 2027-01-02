@@ -96,8 +96,9 @@ Per-operation deviations that are intentional:
   unwind the open directory and prior allocations on growth failure.
   Keep the arena and malloc backends consistent in `test_dynamic_stack`.
 - `emuxfs_op_read` validates the metadata checksum and, for the requested
-  range, the content checksum.  A large file verifies only the leaves covering
-  that range; `audit`/`readback`/restore verify the full tree.
+  range, the content checksum. A large file verifies the requested leaves,
+  every affected ancestor and the root stored in metadata. Use the already
+  opened data descriptor. Discard all copied bytes if validation fails.
 - A missing node on one mirror is remembered, not returned immediately.  If
   another mirror serves it, the missing copy is queued for repair.  If every
   mirror reports it missing, return `ENOENT` without starting a repair.

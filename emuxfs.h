@@ -256,6 +256,9 @@ EMUXFS int		 emuxfs_lfile_exists(bool *, int, ino_t);
 [[nodiscard]] EMUXFS int emuxfs_lfile_delete(int, ino_t);
 [[nodiscard]] EMUXFS int emuxfs_lfile_ancestors_recompute(uint8_t *, int,
     enum emuxfs_chk_alg_type, ino_t, size_t, uint64_t, uint64_t);
+[[nodiscard]] EMUXFS int emuxfs_lfile_verify(int, int,
+    enum emuxfs_chk_alg_type, const struct stat *, size_t, size_t,
+    const uint8_t *, uint8_t *, char *);
 [[nodiscard]] EMUXFS int emuxfs_lfile_readback(
     uint8_t *, dind, const char *, size_t, size_t, const uint8_t *);
 
