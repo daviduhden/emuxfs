@@ -274,6 +274,7 @@ file_operations();
 modes_mirrored();
 directory_rename();
 boundary_sizes();
+append_full_block();
 unaligned_write();
 partial_reads();
 truncate_grow();
@@ -459,6 +460,25 @@ sub boundary_sizes {
         fail("read mismatch size $sz")     if compare( $src, "$mp/sz" ) != 0;
         must_run( "remove size $sz", "rm", "-f", "$mp/sz" );
     }
+    return;
+}
+
+sub append_full_block {
+    print "== append after a full block\n";
+    my $block = 'x' x 4096;
+    open my $out, '>', "$mp/append" or die "open append: $!";
+    print {$out} $block or die "write block: $!";
+    close $out or die "close block: $!";
+    must_run( "sync block", "sync" );
+    open my $tail, '>>', "$mp/append" or die "reopen append: $!";
+    print {$tail} 'tail' or die "write tail: $!";
+    close $tail or die "close tail: $!";
+    must_run( "sync tail", "sync" );
+    foreach my $dir ( $dev_a, $dev_b, $mp ) {
+        fail("append after a full block in $dir")
+          unless ( slurp("$dir/append") // q{} ) eq ( $block . 'tail' );
+    }
+    must_run( "remove append", "rm", "$mp/append" );
     return;
 }
 

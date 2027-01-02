@@ -535,6 +535,9 @@ emuxfs_lfile_ancestors_recompute(uint8_t *root_sum, int lfile_fd,
 		iend = (iend + (EMUXFS_LEVEL_FACTOR - 1)) / EMUXFS_LEVEL_FACTOR;
 	}
 
+	/* Publish the new root only after readback can see its ancestors. */
+	if (msync(lfile, lfilesz, MS_SYNC) || fsync(fd))
+		goto out;
 	if (root_sum != nullptr) {
 		memcpy(root_sum,
 		    &lfile[chksz * emuxfs_lfile_root_abs_index(blk_count)],
@@ -569,7 +572,7 @@ emuxfs_lfile_entries(int fd, uint8_t *buf, uint64_t index, size_t count,
 	    index > lfilesz / chksz || count > lfilesz / chksz - index)
 		return 1;
 	bytes = count * chksz;
-	return pread(fd, buf, bytes, (off_t)(index * chksz)) != (ssize_t)bytes;
+	return emuxfs_pread_exact(fd, buf, bytes, (off_t)(index * chksz));
 }
 
 /*
@@ -632,7 +635,7 @@ emuxfs_lfile_verify(int fd, int lfile_fd, enum emuxfs_chk_alg_type alg,
 			rdsz = filesz - offset;
 			if (rdsz > EMUXFS_BLOCK_SIZE)
 				rdsz = EMUXFS_BLOCK_SIZE;
-			if (pread(fd, buf, rdsz, (off_t)offset) != (ssize_t)rdsz)
+			if (emuxfs_pread_exact(fd, buf, rdsz, (off_t)offset))
 				goto out;
 			emuxfs_chk_init(&chk, alg);
 			emuxfs_chk_update(&chk, buf, rdsz);

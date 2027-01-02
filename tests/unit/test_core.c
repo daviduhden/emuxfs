@@ -1014,7 +1014,9 @@ test_verified_range(void)
 	fd = openat(dir, "range", O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0600);
 	if (fd == -1 || ftruncate(fd, (off_t)size) || fstat(fd, &st))
 		exit(-1);
-	if (emuxfs_lfile_create(dir, chksz, st.st_ino, size) ||
+	/* Cross the fan-in boundary within one power-of-two bucket. */
+	if (emuxfs_lfile_create(dir, chksz, st.st_ino, size - 7) ||
+	    emuxfs_lfile_resize(dir, chksz, st.st_ino, size - 7, size) ||
 	    emuxfs_lfile_open(&tree, dir, st.st_ino, O_RDWR))
 		exit(-1);
 	for (i = 0; i <= factor; ++i) {

@@ -1948,6 +1948,11 @@ emuxfs_write_inner(int root_fd, struct emuxfs_op_update_args *args,
 
 		if (emuxfs_lfile_open(&lfd, lfile_fd, st->st_ino, O_RDWR))
 			goto out;
+		/* An append after one full block leaves its first leaf intact.
+		 * Seed the new tree with the verified single-block digest. */
+		if (prewr_sz == blksz && r.blk_index_begin != 0 &&
+		    emuxfs_pwrite_exact(lfd, prewr_content_sum, chksz, 0))
+			goto out;
 		/*
 		 * OpenBSD's mmap(2) documents a PROT_WRITE mapping without
 		 * PROT_READ (and an O_WRONLY descriptor) as unusable, so map

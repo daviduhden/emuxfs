@@ -36,7 +36,8 @@ program entry point.  It covers:
 
 * dynamic stack page boundaries, additive growth and retained data after
   rejected growth, with both allocation backends;
-* non-page-aligned digest reads, clipped output across sibling groups,
+* growth across the 204-leaf boundary, non-page-aligned digest reads,
+  clipped output across sibling groups,
   mismatched parent and root checksums, and truncated or missing trees;
 * sticky directory ownership decisions using synthetic metadata, since
   pledge masks the sticky bit when changing a directory mode;
@@ -86,7 +87,7 @@ The suite formats two fresh devices, mounts them and then exercises: create,
 mkdir, symlink, write, read, truncate, rename (files, directories, missing
 parents, descendants, parent permissions and directory replacements), unlink,
 rmdir, chmod, boundary sizes (0, 1, 4095, 4096, 4097, 8191, 8192, 8193,
-65537), a deep
+65537), an append after a complete 4096-byte block, a deep
 tree, unusual but valid names, the refusal of a second mount of an
 already-mounted array, unmount/remount, self-healing from content
 corruption (including restoration of owner, group, mode and timestamp),

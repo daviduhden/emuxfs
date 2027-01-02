@@ -61,7 +61,9 @@ requires `MF_ASSIGNED`; do not remove that check.
   allocation range. A new parent level can need additional records.
   Treat a missing mapping as a failure without trying to unmap it.
 - The tree is memory-mapped and updated in place.  On OpenBSD, a write
-  mapping needs `PROT_READ | PROT_WRITE`.
+  mapping needs `PROT_READ | PROT_WRITE`. Seed the first leaf from the
+  verified digest when appending beyond a full single block. Flush changed
+  ancestors before returning a root for positional readback.
 - `emuxfs_lfile_readback` and FUSE reads share `emuxfs_lfile_verify`.
   Use bounded positional reads for digest groups, including the last
   partial group. Reject missing or short trees and compare each affected
